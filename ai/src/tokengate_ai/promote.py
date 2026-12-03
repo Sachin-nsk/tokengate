@@ -104,7 +104,7 @@ def once(admin: Any, ch: Any) -> list[Decision]:
 
 def main(argv: list[str] | None = None) -> None:
     import clickhouse_connect
-    import httpx
+    import httpx2
 
     p = argparse.ArgumentParser(prog="tokengate-ai promote", description=__doc__)
     p.add_argument("--admin", default="http://gateway:8081")
@@ -117,7 +117,7 @@ def main(argv: list[str] | None = None) -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 
     ch = clickhouse_connect.get_client(host=args.host, username=args.user, password=args.password)
-    with httpx.Client(
+    with httpx2.Client(
         base_url=args.admin, headers={"Authorization": f"Bearer {args.admin_token}"}, timeout=10
     ) as admin:
         while True:

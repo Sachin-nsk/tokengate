@@ -65,8 +65,8 @@ def test_train_learns_and_exports_the_gateway_format(tmp_path: Path) -> None:
     assert data["feature_version"] == FEATURE_VERSION and data["feature_names"] == FEATURE_NAMES
     haiku = data["candidates"]["haiku"]
     assert len(haiku["weights"]) == len(FEATURE_NAMES)
-    easy = [5, 1, 0, 0, 0, 1, 2, 6, 0]
-    code = [5, 1, 0, 1, 0, 1, 2, 6, 0]
+    easy = [5.0, 1, 0, 0, 0, 1, 2, 6, 0]
+    code = [5.0, 1, 0, 1, 0, 1, 2, 6, 0]
     # Exactly the scoring the Go gateway does (router.Classifier.Prob).
     assert sigmoid_prob(haiku, easy) > 0.8 > 0.2 > sigmoid_prob(haiku, code)
     assert sigmoid_prob(data["candidates"]["sonnet"], code) > sigmoid_prob(haiku, code)

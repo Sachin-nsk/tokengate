@@ -267,8 +267,9 @@ class Judge:
         if fj.method == "exact":
             return verdict(score_exact(candidate, baseline), "exact", replay=replay.cost_usd)
         if fj.method == "json":
-            v = score_json(candidate, baseline, fj.required_keys)
-            return verdict(v, "json", replay=replay.cost_usd)
+            return verdict(
+                score_json(candidate, baseline, fj.required_keys), "json", replay=replay.cost_usd
+            )
         if normalize(candidate) == normalize(baseline):
             return verdict("tie", "llm", replay=replay.cost_usd)  # no judge call needed
 
@@ -289,12 +290,11 @@ class Judge:
                 j.cost_usd,
                 j.error or "unparseable judgement",
             )
-        if better == "tie":
-            v: VerdictName = "tie"
-        else:
+        result: VerdictName = "tie"
+        if better != "tie":
             candidate_won = (better == "A") != swap
-            v = "win" if candidate_won else "loss"
-        return verdict(v, "llm", self.cfg.judge_model, replay.cost_usd, j.cost_usd)
+            result = "win" if candidate_won else "loss"
+        return verdict(result, "llm", self.cfg.judge_model, replay.cost_usd, j.cost_usd)
 
 
 # ---------------------------------------------------------------- wiring
@@ -315,7 +315,7 @@ class RateLimiter:
 
 
 def gateway_caller(base_url: str, key: str, timeout: float = 120.0) -> Caller:
-    import httpx
+    import httpx2
     from anthropic import AsyncAnthropic
 
     client = AsyncAnthropic(
@@ -330,7 +330,7 @@ def gateway_caller(base_url: str, key: str, timeout: float = 120.0) -> Caller:
         }
         try:
             resp = await client.post(
-                "/v1/messages", cast_to=httpx.Response, body=params, options={"headers": headers}
+                "/v1/messages", cast_to=httpx2.Response, body=params, options={"headers": headers}
             )
         except Exception as e:
             return Reply(text="", error=f"{type(e).__name__}: {e}"[:300])
