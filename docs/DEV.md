@@ -53,3 +53,13 @@ curl -X PUT -H 'Authorization: Bearer dev-admin-token' -d '{"status":"rolled_bac
 
 - `bash deploy/e2e/run.sh`: baseline, optimised traffic, promotion/rollback, router training, every dashboard query, and a chaos phase with Redis and Kafka stopped. CI runs it on every push.
 - `k6 run load/k6/gateway.js` then `python load/overhead.py http://localhost:8080/metrics --p99-max-ms 2` checks S1.
+## Local models (Ollama)
+
+```sh
+cd deploy
+docker compose --profile local up -d ollama ollama-pull   # pulls qwen2.5:0.5b once (~400 MB)
+cp examples/policies.local.yaml policies.yaml             # ticket-classifier -> qwen2.5:0.5b, escalates to Haiku
+bash e2e/ollama.sh                                         # the smoke test CI runs
+```
+
+`TOKENGATE_LOCAL_MODELS="qwen2.5:0.5b llama3.2:1b"` pulls both models in `config.yaml`. To use an Ollama already running on the host, set `TOKENGATE_OLLAMA_URL=http://host.docker.internal:11434`. Local prices in `prices.yaml` are estimates (0 by default).

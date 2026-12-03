@@ -29,6 +29,7 @@ docker compose up -d --build            # gateway, fake upstream, Kafka, ClickHo
 docker compose --profile demo run --rm traffic -n 500 --rate 20
 open http://localhost:3000               # Grafana: Overview, Features, Quality, Routing, Gateway health
 bash e2e/run.sh                          # the full scripted demo that CI runs
+docker compose --profile local up -d ollama ollama-pull   # optional: local models (docs/DEV.md)
 ```
 
 Point an app at it by changing the base URL:

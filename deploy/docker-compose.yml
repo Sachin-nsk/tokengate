@@ -91,6 +91,36 @@ services:
     command: ["-latency", "${FAKE_LATENCY:-150ms}", "-tokens-per-sec", "${FAKE_TPS:-400}"]
     ports: ["9090:9090"]
 
+  # Local models (ADR 0007): docker compose --profile local up -d ollama ollama-pull
+  # The gateway reaches it at http://ollama:11434 and routes models whose upstream is
+  # "ollama" in config.yaml. Without this profile, those routes fail like any
+  # unreachable upstream and every other route is unaffected.
+  ollama:
+    image: ollama/ollama:0.40.19
+    profiles: [local]
+    environment:
+      OLLAMA_KEEP_ALIVE: 30m        # keep the model loaded between demo runs
+      OLLAMA_NUM_PARALLEL: "4"
+    volumes: [ollama-models:/root/.ollama]
+    ports: ["11434:11434"]
+    healthcheck:
+      test: ["CMD", "ollama", "list"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+
+  # Pulls local models once (they persist in the volume). Default: the smallest model in
+  # config.yaml (~400 MB); TOKENGATE_LOCAL_MODELS="qwen2.5:0.5b llama3.2:1b" pulls both.
+  ollama-pull:
+    image: ollama/ollama:0.40.19
+    profiles: [local]
+    environment:
+      OLLAMA_HOST: "http://ollama:11434"
+      TOKENGATE_LOCAL_MODELS: ${TOKENGATE_LOCAL_MODELS:-qwen2.5:0.5b}
+    entrypoint: ["sh", "-c", "for m in $${TOKENGATE_LOCAL_MODELS}; do ollama pull $$m || exit 1; done"]
+    depends_on: { ollama: { condition: service_healthy } }
+    restart: on-failure
+
   kafka:
     image: apache/kafka:4.4.0
     environment:
@@ -172,3 +202,4 @@ volumes:
   clickhouse-data:
   tempo-data:
   grafana-data:
+  ollama-models:
