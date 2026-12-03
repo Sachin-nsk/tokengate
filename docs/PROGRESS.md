@@ -17,27 +17,31 @@
 - [x] Usage extraction, Prometheus metrics, OTel traces, graceful shutdown
 
 ## Week 3 — Metering pipeline
-- [ ] Events → Kafka → ClickHouse
-- [ ] Cost and baseline cost, price table
-- [ ] Grafana Overview and Features dashboards
-- [ ] Traffic generator, baseline run
+- [x] Events → Kafka → ClickHouse (verified end to end with Compose)
+- [x] Cost and baseline cost, price table, FX table (ADR 0008)
+- [ ] Grafana Overview and Features dashboards (generated and provisioned; not yet viewed in Grafana — Docker down)
+- [x] Traffic generator
+- [ ] Baseline run (needs Docker)
 
 ## Week 4 — Caching
-- [ ] Prompt-cache injector, cache-breaker detection
-- [ ] Exact response cache with SSE replay
-- [ ] Fail-open and chaos tests
+- [x] Prompt-cache injector, cache-breaker detection
+- [x] Exact response cache with SSE replay
+- [x] Fail-open tests (Redis down, circuit breaker)
+- [ ] Chaos tests against the Compose stack (needs Docker)
 
 ## Week 5 — Policies and routing rules
-- [ ] YAML policies with hot reload
-- [ ] Rules router + effort
-- [ ] Budgets, rate limits, admin API
+- [x] YAML policies with hot reload, capability-table validation
+- [x] Rules router + effort, escalation on max_tokens / refusal / invalid JSON
+- [x] Budgets, rate limits
+- [ ] Admin API
 
 ## Week 6 — Quality
 - [ ] Shadow judge
 - [ ] Quality dashboard, automatic promote / rollback
 
 ## Week 7 — Learned routing
-- [ ] Router training (Python) and serving (Go)
+- [x] Router serving in Go (feature extraction, logistic regression, hot reload)
+- [ ] Router training (Python)
 - [ ] Cascade with escalation, routing dashboard
 
 ## Week 8 — Proof
