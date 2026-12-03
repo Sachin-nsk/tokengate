@@ -5,6 +5,8 @@ TRUNCATE TABLE tokengate.llm_events;
 TRUNCATE TABLE tokengate.cost_by_feature_hourly;
 TRUNCATE TABLE tokengate.latency_by_route_hourly;
 TRUNCATE TABLE tokengate.fx_rates;
+TRUNCATE TABLE tokengate.shadow_scores;
+TRUNCATE TABLE tokengate.quality_hourly;
 
 -- 1. An event exactly as the gateway serialises it parses (unknown fields ignored,
 --    missing router_features defaulted). The same request_id is delivered twice.
@@ -72,5 +74,18 @@ SELECT throwIf((SELECT sum(cost) FROM tokengate.events_in_currency(currency = 'U
 -- Rollup conversion (rollups count the redelivered copy too).
 SELECT throwIf((SELECT sum(cost) FROM tokengate.cost_hourly_in_currency(currency = 'INR', pinned_date = '1970-01-01')) != 169 + 0 + 90,
     'rollup conversion');
+
+-- 4. Shadow scores: a verdict as the judge serialises it parses; the quality rollup counts
+--    win-or-tie per feature and candidate.
+INSERT INTO tokengate.shadow_scores SETTINGS input_format_skip_unknown_fields = 1 FORMAT JSONEachRow
+{"scored_at":"2026-11-02 10:05:00.000","event_time":"2026-11-02 10:00:00.123","request_id":"0b6f3c1e-8d2a-4f7b-9c1d-2e3f4a5b6c7d","tenant":"acme","feature":"ticket-classifier","mode":"active","candidate_model":"claude-haiku-5-5","candidate_effort":"low","baseline_model":"claude-opus-5-5","verdict":"tie","score":0.5,"method":"exact","judge_model":"","replay_cost_usd":0.006,"judge_cost_usd":0,"error":"","extra":1}
+{"scored_at":"2026-11-02 10:05:01.000","event_time":"2026-11-02 10:10:00.000","request_id":"3b6f3c1e-8d2a-4f7b-9c1d-2e3f4a5b6c7d","tenant":"acme","feature":"ticket-classifier","mode":"active","candidate_model":"claude-haiku-5-5","candidate_effort":"low","baseline_model":"claude-opus-5-5","verdict":"loss","score":0,"method":"llm","judge_model":"claude-sonnet-5-5","replay_cost_usd":0.006,"judge_cost_usd":0.002,"error":""}
+
+SELECT throwIf(count() != 2, 'shadow scores parsed') FROM tokengate.shadow_scores;
+SELECT throwIf(
+    (SELECT countIfMerge(win_or_tie) / countMerge(samples) FROM tokengate.quality_hourly
+     WHERE feature = 'ticket-classifier' AND candidate_model = 'claude-haiku-5-5') != 0.5,
+    'win-or-tie rate');
+SELECT throwIf((SELECT sumMerge(judge_cost_usd) FROM tokengate.quality_hourly) != toDecimal128(0.002, 9), 'judge cost');
 
 SELECT 'schema tests passed';
