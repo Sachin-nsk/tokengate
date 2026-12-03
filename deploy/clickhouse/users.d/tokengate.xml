@@ -1,0 +1,8 @@
+<clickhouse>
+    <!-- Lets the tokengate user create Kafka tables from the named collections in config.d. -->
+    <users>
+        <tokengate>
+            <named_collection_control>1</named_collection_control>
+        </tokengate>
+    </users>
+</clickhouse>

@@ -33,6 +33,12 @@ jobs:
       - run: uv run mypy src tests
       - run: uv run pytest -q
 
+  clickhouse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: sh deploy/clickhouse/test.sh
+
   images:
     runs-on: ubuntu-latest
     needs: [go]

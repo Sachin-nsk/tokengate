@@ -8,10 +8,32 @@
       TOKENGATE_DISPLAY_CURRENCY: ${TOKENGATE_DISPLAY_CURRENCY:-INR}
       TOKENGATE_CONFIG_FILE: /etc/tokengate/config.yaml
       TOKENGATE_KEYS_FILE: /etc/tokengate/keys.yaml
+      TOKENGATE_PRICES_FILE: /etc/tokengate/prices.yaml
+      TOKENGATE_FX_FILE: /etc/tokengate/fx.yaml
+      TOKENGATE_POLICIES_FILE: /etc/tokengate/policies.yaml
+      TOKENGATE_KAFKA_BROKERS: kafka:9092
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
-    volumes: ["./config.yaml:/etc/tokengate/config.yaml:ro", "./keys.yaml:/etc/tokengate/keys.yaml:ro"]
+    volumes: ["./:/etc/tokengate:ro"]
     ports: ["8080:8080"]
     depends_on: [fake-upstream]
+
+  kafka-init:
+    image: apache/kafka:4.4.0
+    entrypoint: ["sh", "-c"]
+    command:
+      - |
+        for t in tokengate.llm_events.v1 tokengate.shadow_samples.v1 tokengate.shadow_scores.v1; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $$t --partitions 3 --replication-factor 1
+        done
+    depends_on: { kafka: { condition: service_healthy } }
+    restart: on-failure
+
+  clickhouse-migrate:
+    image: clickhouse/clickhouse-server:26.10.12.13
+    entrypoint: ["sh", "/migrations/migrate.sh"]
+    volumes: ["./clickhouse:/migrations:ro"]
+    depends_on: { clickhouse: { condition: service_healthy }, kafka-init: { condition: service_completed_successfully } }
+    restart: on-failure
 
   fake-upstream:
     build:
@@ -48,7 +70,10 @@
       CLICKHOUSE_PASSWORD: tokengate-dev
       CLICKHOUSE_DEFAULT_ACCESS_MANAGEMENT: 1
     ports: ["8123:8123", "9000:9000"]
-    volumes: [clickhouse-data:/var/lib/clickhouse]
+    volumes:
+      - clickhouse-data:/var/lib/clickhouse
+      - ./clickhouse/config.d/kafka.xml:/etc/clickhouse-server/config.d/kafka.xml:ro
+      - ./clickhouse/users.d/tokengate.xml:/etc/clickhouse-server/users.d/tokengate.xml:ro
     ulimits: { nofile: { soft: 262144, hard: 262144 } }
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:8123/ping"]

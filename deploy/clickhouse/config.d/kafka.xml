@@ -1,0 +1,17 @@
+<clickhouse>
+    <!-- Kafka sources referenced by migrations as ENGINE = Kafka(<name>). -->
+    <named_collections>
+        <llm_events_kafka>
+            <kafka_broker_list>kafka:9092</kafka_broker_list>
+            <kafka_topic_list>tokengate.llm_events.v1</kafka_topic_list>
+            <kafka_group_name>clickhouse-llm-events</kafka_group_name>
+            <kafka_format>JSONEachRow</kafka_format>
+        </llm_events_kafka>
+        <shadow_scores_kafka>
+            <kafka_broker_list>kafka:9092</kafka_broker_list>
+            <kafka_topic_list>tokengate.shadow_scores.v1</kafka_topic_list>
+            <kafka_group_name>clickhouse-shadow-scores</kafka_group_name>
+            <kafka_format>JSONEachRow</kafka_format>
+        </shadow_scores_kafka>
+    </named_collections>
+</clickhouse>
