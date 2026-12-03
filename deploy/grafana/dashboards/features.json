@@ -1,0 +1,405 @@
+{
+  "editable": false,
+  "links": [
+    {
+      "asDropdown": true,
+      "tags": [
+        "tokengate"
+      ],
+      "title": "Tokengate",
+      "type": "dashboards"
+    }
+  ],
+  "panels": [
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "id": 1,
+      "options": {
+        "legend": {
+          "calcs": [
+            "sum"
+          ],
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT hour AS time, served_model, sum(cost) AS cost FROM tokengate.cost_hourly_in_currency(currency = '${currency}', pinned_date = if('${fx_mode}' = 'pinned', toDate($__toTime), toDate('1970-01-01'))) WHERE $__timeFilter(hour) AND feature = '${feature}' AND route_reason != 'shadow' GROUP BY time, served_model ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Cost by served model (${currency})",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 0,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "id": 2,
+      "options": {
+        "legend": {
+          "calcs": [
+            "sum"
+          ],
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT hour AS time, sum(cost) AS actual, sum(baseline_cost) AS baseline FROM tokengate.cost_hourly_in_currency(currency = '${currency}', pinned_date = if('${fx_mode}' = 'pinned', toDate($__toTime), toDate('1970-01-01'))) WHERE $__timeFilter(hour) AND feature = '${feature}' AND route_reason != 'shadow' GROUP BY time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Actual vs baseline (${currency})",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "id": 3,
+      "options": {
+        "legend": {
+          "calcs": [
+            "sum"
+          ],
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT hour AS time, sum(input_tokens) AS input, sum(cache_read_tokens) AS cache_read, sum(cache_write_tokens) AS cache_write, sum(output_tokens) AS output FROM tokengate.cost_by_feature_hourly WHERE $__timeFilter(hour) AND feature = '${feature}' AND route_reason != 'shadow' GROUP BY time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Tokens by kind",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 15,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "normal"
+            }
+          },
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "id": 4,
+      "options": {
+        "legend": {
+          "calcs": [
+            "sum"
+          ],
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT hour AS time, response_cache, sum(requests) AS requests FROM tokengate.cost_by_feature_hourly WHERE $__timeFilter(hour) AND feature = '${feature}' AND route_reason != 'shadow' GROUP BY time, response_cache ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Response cache",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "description": "",
+      "fieldConfig": {
+        "defaults": {
+          "custom": {
+            "fillOpacity": 0,
+            "lineWidth": 2,
+            "stacking": {
+              "mode": "none"
+            }
+          },
+          "unit": "ms"
+        },
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "id": 5,
+      "options": {
+        "legend": {
+          "calcs": [
+            "sum"
+          ],
+          "displayMode": "table",
+          "placement": "bottom"
+        },
+        "tooltip": {
+          "mode": "multi"
+        }
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 0,
+          "queryType": "timeseries",
+          "rawSql": "SELECT hour AS time, quantilesMerge(0.5, 0.9, 0.99)(total_ms)[1] AS p50, quantilesMerge(0.5, 0.9, 0.99)(total_ms)[3] AS p99, quantilesMerge(0.5, 0.9, 0.99)(ttft_ms)[1] AS ttft_p50 FROM tokengate.latency_by_route_hourly WHERE $__timeFilter(hour) AND feature = '${feature}' GROUP BY time ORDER BY time",
+          "refId": "A"
+        }
+      ],
+      "title": "Latency (ms)",
+      "type": "timeseries"
+    },
+    {
+      "datasource": {
+        "type": "grafana-clickhouse-datasource",
+        "uid": "clickhouse"
+      },
+      "description": "Metadata only: prompts and completions are never stored.",
+      "fieldConfig": {
+        "defaults": {},
+        "overrides": []
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "id": 6,
+      "options": {
+        "showHeader": true
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "grafana-clickhouse-datasource",
+            "uid": "clickhouse"
+          },
+          "editorType": "sql",
+          "format": 1,
+          "queryType": "table",
+          "rawSql": "SELECT event_time, request_id, served_model, effort, route_reason, response_cache, input_tokens, cache_read_tokens, output_tokens, round(cost, 6) AS cost, status, stop_reason FROM tokengate.events_in_currency(currency = '${currency}', pinned_date = if('${fx_mode}' = 'pinned', toDate($__toTime), toDate('1970-01-01'))) WHERE $__timeFilter(event_time) AND feature = '${feature}' ORDER BY event_time DESC LIMIT 100",
+          "refId": "A"
+        }
+      ],
+      "title": "Recent requests",
+      "type": "table"
+    }
+  ],
+  "refresh": "30s",
+  "schemaVersion": 41,
+  "tags": [
+    "tokengate"
+  ],
+  "templating": {
+    "list": [
+      {
+        "current": {},
+        "datasource": {
+          "type": "grafana-clickhouse-datasource",
+          "uid": "clickhouse"
+        },
+        "label": "Feature",
+        "name": "feature",
+        "query": "SELECT DISTINCT feature FROM tokengate.cost_by_feature_hourly ORDER BY feature",
+        "refresh": 2,
+        "type": "query"
+      },
+      {
+        "current": {
+          "text": "INR",
+          "value": "INR"
+        },
+        "label": "Currency",
+        "name": "currency",
+        "options": [
+          {
+            "selected": true,
+            "text": "INR",
+            "value": "INR"
+          },
+          {
+            "selected": false,
+            "text": "USD",
+            "value": "USD"
+          },
+          {
+            "selected": false,
+            "text": "EUR",
+            "value": "EUR"
+          },
+          {
+            "selected": false,
+            "text": "GBP",
+            "value": "GBP"
+          }
+        ],
+        "query": "INR,USD,EUR,GBP",
+        "type": "custom"
+      },
+      {
+        "current": {
+          "text": "daily",
+          "value": "daily"
+        },
+        "description": "daily: each day at its own rate. pinned: one rate (end of range) for all days.",
+        "label": "FX",
+        "name": "fx_mode",
+        "options": [
+          {
+            "selected": true,
+            "text": "daily",
+            "value": "daily"
+          },
+          {
+            "selected": false,
+            "text": "pinned",
+            "value": "pinned"
+          }
+        ],
+        "query": "daily,pinned",
+        "type": "custom"
+      }
+    ]
+  },
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "timezone": "browser",
+  "title": "Tokengate / Features",
+  "uid": "tokengate-features",
+  "version": 1
+}

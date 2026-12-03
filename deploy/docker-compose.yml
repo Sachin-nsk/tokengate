@@ -28,6 +28,20 @@
     depends_on: { kafka: { condition: service_healthy } }
     restart: on-failure
 
+  fx-load:
+    build: ../ai
+    command: ["fx-load", "--file", "/etc/tokengate/fx.yaml", "--host", "clickhouse"]
+    volumes: ["./:/etc/tokengate:ro"]
+    depends_on: { clickhouse-migrate: { condition: service_completed_successfully } }
+    restart: on-failure
+
+  # Demo traffic: docker compose --profile demo run --rm traffic -n 2000 --rate 20
+  traffic:
+    build: ../ai
+    profiles: [demo]
+    entrypoint: ["tokengate-ai", "traffic", "--base-url", "http://gateway:8080"]
+    depends_on: [gateway]
+
   clickhouse-migrate:
     image: clickhouse/clickhouse-server:26.10.12.13
     entrypoint: ["sh", "/migrations/migrate.sh"]
@@ -39,6 +53,7 @@
     build:
       context: ../gateway
       args: { CMD: fakeupstream }
+    command: ["-latency", "${FAKE_LATENCY:-150ms}", "-tokens-per-sec", "${FAKE_TPS:-400}"]
     ports: ["9090:9090"]
 
   kafka:
@@ -113,6 +128,7 @@
       GF_SECURITY_ADMIN_PASSWORD: tokengate-dev
     volumes:
       - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/etc/grafana/dashboards:ro
       - grafana-data:/var/lib/grafana
     ports: ["3000:3000"]
     depends_on: [prometheus, clickhouse, tempo]
