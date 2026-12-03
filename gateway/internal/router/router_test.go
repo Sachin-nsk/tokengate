@@ -29,7 +29,7 @@ func TestFeatures(t *testing.T) {
 	if easy[3] != 0 || hard[3] != 1 {
 		t.Error("has_code wrong")
 	}
-	if hard[4] < 3 || easy[4] != 0 {
+	if hard[4] != 2 || easy[4] != 0 { // "debug" and "race condition"
 		t.Errorf("hard keywords easy=%v hard=%v", easy[4], hard[4])
 	}
 	if hard[0] <= easy[0] || hard[7] <= easy[7] || hard[6] == 0 {
