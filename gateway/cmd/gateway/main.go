@@ -4,56 +4,141 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
+	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"syscall"
 	"time"
 
+	"github.com/sachin-nsk/tokengate/gateway/internal/auth"
 	"github.com/sachin-nsk/tokengate/gateway/internal/config"
+	"github.com/sachin-nsk/tokengate/gateway/internal/metrics"
+	"github.com/sachin-nsk/tokengate/gateway/internal/proxy"
+	"github.com/sachin-nsk/tokengate/gateway/internal/telemetry"
 )
 
 func main() {
 	log := slog.New(slog.NewJSONHandler(os.Stdout, nil))
-	cfg, err := config.FromEnv()
-	if err != nil {
-		log.Error("config", "err", err)
+	slog.SetDefault(log)
+	if err := run(log); err != nil {
+		log.Error("gateway failed", "err", err)
 		os.Exit(1)
 	}
+}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) {
-		w.WriteHeader(http.StatusOK)
-		_, _ = w.Write([]byte("ok"))
-	})
-
-	srv := &http.Server{
-		Addr:              cfg.ListenAddr,
-		Handler:           mux,
-		ReadHeaderTimeout: 5 * time.Second,
+func run(log *slog.Logger) error {
+	cfg, err := config.FromEnv()
+	if err != nil {
+		return err
+	}
+	file, err := config.LoadFile(cfg.ConfigFile)
+	if err != nil {
+		return err
+	}
+	var keys *auth.Keys
+	if cfg.KeysFile != "" {
+		if keys, err = auth.LoadKeys(cfg.KeysFile); err != nil {
+			return err
+		}
+	} else {
+		log.Warn("TOKENGATE_KEYS_FILE not set: authentication disabled (development only)")
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	shutdownTracing, err := telemetry.Setup(ctx, cfg.OTLPEndpoint, "tokengate-gateway", cfg.TraceSampleRate)
+	if err != nil {
+		return err
+	}
+	m := metrics.New()
+
+	upstreams := map[string]*proxy.Upstream{}
+	for _, u := range file.Upstreams {
+		base, err := url.Parse(u.BaseURL)
+		if err != nil {
+			return fmt.Errorf("upstream %s: %w", u.Name, err)
+		}
+		up := &proxy.Upstream{Name: u.Name, Base: base}
+		if u.APIKeyEnv != "" {
+			up.APIKey = os.Getenv(u.APIKeyEnv)
+		}
+		upstreams[u.Name] = up
+	}
+	modelUpstream := func(model string) string {
+		if mc, ok := file.Models[model]; ok {
+			return mc.Upstream
+		}
+		return file.DefaultUpstream()
+	}
+
+	handler := proxy.New(proxy.Options{
+		Upstreams:       upstreams,
+		ModelUpstream:   modelUpstream,
+		Keys:            keys,
+		Metrics:         m,
+		Log:             log,
+		Client:          upstreamClient(),
+		UpstreamTimeout: cfg.UpstreamTimeout,
+		MaxBodyBytes:    cfg.MaxBodyBytes,
+		Env:             cfg.Env,
+	})
+
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
+	mux.Handle("GET /metrics", m.Handler())
+	mux.Handle("/", handler)
+
+	srv := &http.Server{
+		Addr:              cfg.ListenAddr,
+		Handler:           mux,
+		ReadHeaderTimeout: 5 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+	}
 	errc := make(chan error, 1)
 	go func() { errc <- srv.ListenAndServe() }()
-	log.Info("gateway started", "addr", cfg.ListenAddr)
+	log.Info("gateway started", "addr", cfg.ListenAddr, "env", cfg.Env, "upstreams", len(upstreams), "models", file.ModelNames())
 
 	select {
 	case err := <-errc:
 		if !errors.Is(err, http.ErrServerClosed) {
-			log.Error("server", "err", err)
-			os.Exit(1)
+			return err
 		}
 	case <-ctx.Done():
-		shutdownCtx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
+		log.Info("shutting down: draining in-flight requests", "timeout", cfg.ShutdownTimeout)
+		sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
-		if err := srv.Shutdown(shutdownCtx); err != nil {
+		if err := srv.Shutdown(sctx); err != nil {
 			log.Error("shutdown", "err", err)
-			os.Exit(1)
 		}
-		log.Info("gateway stopped")
+		if err := shutdownTracing(sctx); err != nil {
+			log.Warn("trace flush", "err", err)
+		}
+	}
+	log.Info("gateway stopped")
+	return nil
+}
+
+// upstreamClient keeps a large warm connection pool: every request goes to a small set of
+// upstream hosts, so connection reuse dominates added latency.
+func upstreamClient() *http.Client {
+	dialer := &net.Dialer{Timeout: 5 * time.Second, KeepAlive: 30 * time.Second}
+	return &http.Client{
+		Transport: &http.Transport{
+			Proxy:                 http.ProxyFromEnvironment,
+			DialContext:           dialer.DialContext,
+			ForceAttemptHTTP2:     true,
+			MaxIdleConns:          1024,
+			MaxIdleConnsPerHost:   512,
+			IdleConnTimeout:       90 * time.Second,
+			TLSHandshakeTimeout:   5 * time.Second,
+			ExpectContinueTimeout: time.Second,
+		},
+		// Redirects are never followed: the proxy returns what the upstream said.
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 	}
 }
