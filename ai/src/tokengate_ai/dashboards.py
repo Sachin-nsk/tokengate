@@ -108,6 +108,9 @@ def timeseries(
             "stacking": {"mode": "normal" if stack else "none"},
         },
     }
+    # A legend total only means something for counts and costs per bucket; rates,
+    # gauges, quantiles and ratios get mean and max instead.
+    additive = targets[0]["datasource"] is CH and unit not in ("percentunit", "ms", "s")
     if unit == "percentunit":
         # Ratios live in [0, 1]. A soft max is ignored for an all-zero series, which then
         # gets a 0-10000 % axis, so the bound is hard.
@@ -123,7 +126,7 @@ def timeseries(
             "legend": {
                 "displayMode": "table",
                 "placement": "bottom",
-                "calcs": ["sum"] if unit != "percentunit" else ["mean"],
+                "calcs": ["sum"] if additive else ["mean", "max"],
             },
             "tooltip": {"mode": "multi"},
         },
