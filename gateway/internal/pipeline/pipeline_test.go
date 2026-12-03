@@ -60,6 +60,10 @@ features:
     baseline_model: opus
     route: {mode: rules, model: haiku, effort: low, status: candidate}
     shadow_sample_rate: 1
+  learn-explore:
+    baseline_model: opus
+    route: {mode: learned, candidates: [haiku, opus], status: candidate}
+    shadow_sample_rate: 1
   rarely-sampled:
     baseline_model: opus
     route: {mode: rules, model: haiku}
@@ -605,5 +609,17 @@ func TestBudgetKey(t *testing.T) {
 	}
 	if k, _ := BudgetKey("acme", "f", "month", now); k != "tg:budget:acme:f:2026-12" {
 		t.Fatal(k)
+	}
+}
+
+func TestLearnedCandidateExploresCheaperModels(t *testing.T) {
+	e := newEnv(t)
+	e.post(t, "learn-explore", ask)
+	if e.up.last()["model"] != "opus" {
+		t.Fatal("candidate learned route must not change traffic")
+	}
+	s := e.pub.all()[0]
+	if s.Mode != events.ShadowCandidate || s.ReplayModel != "haiku" {
+		t.Fatalf("sample %+v", s)
 	}
 }

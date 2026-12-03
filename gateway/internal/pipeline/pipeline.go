@@ -466,6 +466,12 @@ func (p *Pipeline) sample(x *proxy.Exchange, pol *policy.Feature, s *reqState, a
 		smp.Mode, smp.ReplayModel = events.ShadowActive, x.Event.Baseline
 	} else {
 		smp.Mode, smp.ReplayModel, smp.ReplayEffort = events.ShadowCandidate, p.target(x, pol.Route), pol.Route.Effort
+		if r := pol.Route; r.Mode == policy.ModeLearned {
+			// Exploration: a learned route that is not serving yet replays on a random
+			// cheaper candidate, so the judge labels every candidate for training.
+			cheaper := r.Candidates[:len(r.Candidates)-1]
+			smp.ReplayModel = cheaper[int(p.rand()*float64(len(cheaper)))%len(cheaper)]
+		}
 	}
 	s.shadow = smp
 	x.CollectText = true

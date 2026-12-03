@@ -58,6 +58,15 @@
       gateway: { condition: service_started }
     restart: unless-stopped
 
+  # Router training: docker compose --profile train run --rm router-train
+  # Writes deploy/router/model.json; the gateway reloads it within 10 s.
+  router-train:
+    build: ../ai
+    profiles: [train]
+    command: ["router-train", "--host", "clickhouse", "--out", "/etc/tokengate/router/model.json"]
+    volumes: ["./router:/etc/tokengate/router"]
+    depends_on: { clickhouse-migrate: { condition: service_completed_successfully } }
+
   # Demo traffic: docker compose --profile demo run --rm traffic -n 2000 --rate 20
   traffic:
     build: ../ai
