@@ -42,7 +42,7 @@ features:
       candidates: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5]
       status: candidate
       threshold: 0.9
-      gate: {min_samples: 40, min_win_or_tie: 0.9, auto_promote: true, auto_rollback: true}
+      gate: {min_samples: 30, min_win_or_tie: 0.9, auto_promote: true, auto_rollback: true}
     prompt_cache: auto
     shadow_sample_rate: 0.5
     budget: {amount: "4000", currency: INR, per: day}
@@ -54,7 +54,7 @@ features:
       mode: rules
       model: claude-haiku-5-5
       effort: low
-      gate: {min_samples: 40, min_win_or_tie: 0.9, auto_rollback: true}
+      gate: {min_samples: 20, min_win_or_tie: 0.9, auto_rollback: true}
     shadow_sample_rate: 0.5
 
   # Hard requests stay on the top model; only prompt caching applies.

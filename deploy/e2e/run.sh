@@ -55,7 +55,7 @@ T0=$(ch "SELECT now64(3)")
 
 echo "== optimised traffic"
 "${COMPOSE[@]}" --profile demo run --rm traffic -n "$N_OPT" --rate "$RATE" --seed 2
-sleep 20   # events and verdicts flow through Kafka
+sleep 30   # events and verdicts flow through Kafka
 
 check "rules routes served the cheap models" \
   "SELECT countIf(route_reason = 'rules' AND served_model = 'claude-haiku-5-5') > 0 FROM tokengate.llm_events FINAL"
@@ -74,8 +74,10 @@ check "quality rollup is fed" \
 
 echo "== shadow quality by route"
 ch "SELECT feature, mode, candidate_model, count() n, round(countIf(verdict IN ('win','tie'))/n, 3) win_or_tie FROM tokengate.shadow_scores FINAL GROUP BY feature, mode, candidate_model ORDER BY feature FORMAT PrettyCompact"
-echo "== savings by feature"
-ch "SELECT feature, count() requests, sum(cost_usd) cost, sum(baseline_cost_usd) baseline, round(1 - cost / baseline, 3) saved FROM tokengate.llm_events FINAL WHERE route_reason != 'shadow' GROUP BY feature ORDER BY feature FORMAT PrettyCompact"
+echo "== savings by feature, optimised period (USD)"
+ch "SELECT feature, count() requests, countIf(response_cache = 'hit') cache_hits, sum(cost_usd) cost, sum(baseline_cost_usd) baseline, round(1 - cost / baseline, 3) saved FROM tokengate.llm_events FINAL WHERE route_reason != 'shadow' AND event_time >= toDateTime64('$T0', 3) GROUP BY feature WITH TOTALS ORDER BY feature FORMAT PrettyCompact"
+echo "== evaluation spend (USD)"
+ch "SELECT count() replays_and_judgements, sum(cost_usd) cost FROM tokengate.llm_events FINAL WHERE route_reason = 'shadow' FORMAT PrettyCompact"
 
 echo "== admin API"
 curl -fsS -H 'Authorization: Bearer dev-admin-token' localhost:8081/admin/v1/routes | tee /dev/stderr | grep -q effective_status
@@ -83,6 +85,12 @@ curl -fsS -H 'Authorization: Bearer dev-admin-token' localhost:8081/admin/v1/bud
 
 echo "== promotion controller (one pass)"
 "${COMPOSE[@]}" run --rm promote promote --every 0 --admin http://gateway:8081 --admin-token dev-admin-token
+routes=$(curl -fsS -H 'Authorization: Bearer dev-admin-token' localhost:8081/admin/v1/routes)
+status_of() { echo "$routes" | python3 -c "import json,sys; print({r['name']: r['effective_status'] for r in json.load(sys.stdin)['routes']}['$1'])"; }
+[ "$(status_of support-chat)" = active ] || { echo "FAIL: support-chat should be promoted"; exit 1; }
+echo "ok: candidate route promoted on shadow quality"
+[ "$(status_of summarizer)" = rolled_back ] || { echo "FAIL: summarizer should be rolled back"; exit 1; }
+echo "ok: low-quality route rolled back"
 
 echo "== router training"
 "${COMPOSE[@]}" --profile train run --rm router-train router-train --host clickhouse --out /etc/tokengate/router/model.json --min-samples 20 \

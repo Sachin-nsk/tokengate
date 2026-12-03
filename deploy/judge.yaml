@@ -8,8 +8,9 @@
 # honest method for the demo. Switch free-text features to llm against the real API, and
 # only with an agreed budget: judge calls cost money.
 judge_model: claude-sonnet-5-5
-max_concurrency: 4
-max_per_minute: 120
+# Demo values for the free fake upstream; use far lower ones against the real API.
+max_concurrency: 8
+max_per_minute: 1200
 daily_budget_usd: "1.00"
 
 default:
