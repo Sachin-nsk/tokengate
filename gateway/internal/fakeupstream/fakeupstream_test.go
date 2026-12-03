@@ -55,6 +55,94 @@ func TestErrorRate(t *testing.T) {
 	}
 }
 
+type resp struct {
+	Content []struct {
+		Text string `json:"text"`
+	} `json:"content"`
+	StopReason string `json:"stop_reason"`
+	Usage      struct {
+		In    int `json:"input_tokens"`
+		Out   int `json:"output_tokens"`
+		Read  int `json:"cache_read_input_tokens"`
+		Write int `json:"cache_creation_input_tokens"`
+	} `json:"usage"`
+}
+
+func decode(t *testing.T, rec *httptest.ResponseRecorder) resp {
+	t.Helper()
+	var r resp
+	if err := json.Unmarshal(rec.Body.Bytes(), &r); err != nil {
+		t.Fatalf("%v: %s", err, rec.Body)
+	}
+	return r
+}
+
+func TestAutoUsageScalesWithInputAndRespectsMaxTokens(t *testing.T) {
+	h := Handler(Options{})
+	small := decode(t, post(t, h, `{"model":"m","max_tokens":1000,"messages":[{"role":"user","content":"hi"}]}`))
+	big := decode(t, post(t, h, `{"model":"m","max_tokens":1000,"messages":[{"role":"user","content":"`+strings.Repeat("x", 4000)+`"}]}`))
+	if big.Usage.In < 900 || small.Usage.In > 20 {
+		t.Fatalf("input tokens small=%d big=%d", small.Usage.In, big.Usage.In)
+	}
+	capped := decode(t, post(t, h, `{"model":"m","max_tokens":3,"messages":[{"role":"user","content":"hi"}]}`))
+	if capped.Usage.Out != 3 || capped.StopReason != "max_tokens" {
+		t.Fatalf("capped %+v", capped)
+	}
+}
+
+func TestPromptCacheSimulation(t *testing.T) {
+	h := Handler(Options{})
+	sys := strings.Repeat("policy text ", 400) // ~1,200 tokens
+	body := func(q string) string {
+		return `{"model":"claude-haiku-5-5","max_tokens":50,"system":[{"type":"text","text":"` + sys + `","cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":"` + q + `"}]}`
+	}
+	first := decode(t, post(t, h, body("q1")))
+	second := decode(t, post(t, h, body("a different question")))
+	if first.Usage.Write == 0 || first.Usage.Read != 0 {
+		t.Fatalf("first request should write the cache: %+v", first.Usage)
+	}
+	if second.Usage.Read != first.Usage.Write || second.Usage.Write != 0 || second.Usage.In > 20 {
+		t.Fatalf("second request should read the cache: %+v", second.Usage)
+	}
+	// Different model: caches are model scoped.
+	other := decode(t, post(t, h, strings.Replace(body("q1"), "claude-haiku-5-5", "claude-opus-5-5", 1)))
+	if other.Usage.Read != 0 || other.Usage.Write == 0 {
+		t.Fatalf("cache leaked across models: %+v", other.Usage)
+	}
+	// Short prefixes are not cached.
+	short := decode(t, post(t, h, `{"model":"m","system":[{"type":"text","text":"short","cache_control":{"type":"ephemeral"}}],"messages":[]}`))
+	if short.Usage.Read+short.Usage.Write != 0 {
+		t.Fatalf("short prefix cached: %+v", short.Usage)
+	}
+}
+
+func TestSimulatedQualityDependsOnModelAndDifficulty(t *testing.T) {
+	h := Handler(Options{})
+	ask := func(model, content string) string {
+		return decode(t, post(t, h, `{"model":"`+model+`","max_tokens":2000,"messages":[{"role":"user","content":`+content+`}]}`)).Content[0].Text
+	}
+	easy := `"label this ticket: refund request"`
+	if ask("claude-haiku-5-5", easy) != ask("claude-opus-5-5", easy) {
+		t.Error("haiku and opus should agree on an easy request")
+	}
+	hard, _ := json.Marshal("why does this deadlock? debug the race condition:\n```go\nfunc main() {}\n```\n" + strings.Repeat("context ", 900))
+	if ask("claude-haiku-5-5", string(hard)) == ask("claude-opus-5-5", string(hard)) {
+		t.Error("haiku should fail a hard request that opus answers")
+	}
+	first, second := ask("claude-opus-5-5", string(hard)), ask("claude-opus-5-5", string(hard))
+	if first != second {
+		t.Error("answers must be deterministic")
+	}
+}
+
+func TestCountTokens(t *testing.T) {
+	rec := httptest.NewRecorder()
+	Handler(Options{}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", strings.NewReader(`{"model":"m","messages":[{"role":"user","content":"hello there"}]}`)))
+	if rec.Code != 200 || !strings.Contains(rec.Body.String(), "input_tokens") {
+		t.Fatalf("%d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestBadJSON(t *testing.T) {
 	if rec := post(t, Handler(Options{}), `{`); rec.Code != http.StatusBadRequest {
 		t.Fatalf("status %d, want 400", rec.Code)
