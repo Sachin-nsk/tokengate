@@ -98,6 +98,7 @@ type Exchange struct {
 	Start    time.Time
 	Identity auth.Identity
 	Feature  string
+	Header   http.Header      // client request headers (read-only)
 	Req      *message.Request // as sent by the client
 	Out      *message.Request // as sent upstream; hooks may rewrite it
 	Event    *events.Event
@@ -144,7 +145,7 @@ func (h *Handler) admit(ctx context.Context, w http.ResponseWriter, r *http.Requ
 		h.reject(w, x, http.StatusUnauthorized, "authentication_error", err.Error())
 		return false
 	}
-	x.Identity = id
+	x.Identity, x.Header = id, r.Header
 	x.Event.Tenant, x.Event.APIKeyID = id.Tenant, id.KeyID
 
 	x.Feature = r.Header.Get(FeatureHeader)

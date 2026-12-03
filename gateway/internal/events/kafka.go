@@ -16,10 +16,11 @@ import (
 // bounded channel, a single goroutine hands events to the client, and anything that does
 // not fit, or fails delivery, is dropped and counted (ADR 0002, ADR 0004).
 type Kafka struct {
-	cl  *kgo.Client
-	ch  chan *Event
-	m   *metrics.Metrics
-	log *slog.Logger
+	cl    *kgo.Client
+	topic string
+	ch    chan record
+	m     *metrics.Metrics
+	log   *slog.Logger
 
 	mu     sync.RWMutex
 	closed bool
@@ -50,13 +51,22 @@ func NewKafka(o KafkaOptions, m *metrics.Metrics, log *slog.Logger) (*Kafka, err
 	if err != nil {
 		return nil, err
 	}
-	k := &Kafka{cl: cl, ch: make(chan *Event, o.Buffer), m: m, log: log, done: make(chan struct{})}
+	k := &Kafka{cl: cl, topic: o.Topic, ch: make(chan record, o.Buffer), m: m, log: log, done: make(chan struct{})}
 	go k.run()
 	return k, nil
 }
 
-// Emit queues e, or drops it when the buffer is full.
-func (k *Kafka) Emit(e *Event) {
+// record is one queued message.
+type record struct {
+	topic, key string
+	v          any
+}
+
+// Emit queues e on the events topic, or drops it when the buffer is full.
+func (k *Kafka) Emit(e *Event) { k.Publish(k.topic, e.RequestID, e) }
+
+// Publish queues any JSON-encodable value on a topic, or drops it when the buffer is full.
+func (k *Kafka) Publish(topic, key string, v any) {
 	k.mu.RLock()
 	defer k.mu.RUnlock()
 	if k.closed {
@@ -64,7 +74,7 @@ func (k *Kafka) Emit(e *Event) {
 		return
 	}
 	select {
-	case k.ch <- e:
+	case k.ch <- record{topic: topic, key: key, v: v}:
 	default:
 		k.m.EventsDropped.WithLabelValues("buffer_full").Inc()
 	}
@@ -73,15 +83,15 @@ func (k *Kafka) Emit(e *Event) {
 func (k *Kafka) run() {
 	defer close(k.done)
 	ctx := context.Background()
-	for e := range k.ch {
-		b, err := json.Marshal(e)
+	for r := range k.ch {
+		b, err := json.Marshal(r.v)
 		if err != nil {
 			k.m.EventsDropped.WithLabelValues("encode").Inc()
 			continue
 		}
 		// Produce blocks only when the client's own buffer is full; Emit stays
 		// non-blocking because it never waits on this goroutine.
-		k.cl.Produce(ctx, &kgo.Record{Key: []byte(e.RequestID), Value: b}, func(_ *kgo.Record, err error) {
+		k.cl.Produce(ctx, &kgo.Record{Topic: r.topic, Key: []byte(r.key), Value: b}, func(_ *kgo.Record, err error) {
 			if err != nil {
 				k.m.EventsDropped.WithLabelValues("produce_error").Inc()
 				k.log.Debug("event delivery failed", "err", err)

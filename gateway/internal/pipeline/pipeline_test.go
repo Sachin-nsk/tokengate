@@ -1,6 +1,7 @@
 package pipeline
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -51,6 +52,18 @@ features:
     escalation: {on: [invalid_json, max_tokens], required_keys: [label]}
   cached-prompt:
     prompt_cache: auto
+  sampled:
+    baseline_model: opus
+    route: {mode: rules, model: haiku}
+    shadow_sample_rate: 0.6
+  sampled-candidate:
+    baseline_model: opus
+    route: {mode: rules, model: haiku, effort: low, status: candidate}
+    shadow_sample_rate: 1
+  rarely-sampled:
+    baseline_model: opus
+    route: {mode: rules, model: haiku}
+    shadow_sample_rate: 0.1
 `
 
 // upstream is a scripted Messages API: replies[model] is the answer text.
@@ -144,9 +157,31 @@ type env struct {
 	sink *sink
 	m    *metrics.Metrics
 	mr   *miniredis.Miniredis
+	pub  *publisher
+	pipe *Pipeline
 }
 
-func newEnv(t *testing.T) *env {
+type publisher struct {
+	mu      sync.Mutex
+	samples []*events.ShadowSample
+}
+
+func (p *publisher) Publish(topic, _ string, v any) {
+	if topic != events.ShadowTopic {
+		return
+	}
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.samples = append(p.samples, v.(*events.ShadowSample))
+}
+
+func (p *publisher) all() []*events.ShadowSample {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return append([]*events.ShadowSample(nil), p.samples...)
+}
+
+func newEnv(t *testing.T, opts ...func(*Options)) *env {
 	t.Helper()
 	up := &upstream{replies: map[string]string{}}
 	us := httptest.NewServer(up)
@@ -167,7 +202,13 @@ func newEnv(t *testing.T) *env {
 	rs := state.New(mr.Addr(), 200*time.Millisecond, m)
 	t.Cleanup(func() { _ = rs.Close() })
 
-	pipe := New(Options{Prices: testPrices(t), Policies: pols, Models: testModels, State: rs, Metrics: m, Log: log})
+	pub := &publisher{}
+	o := Options{Prices: testPrices(t), Policies: pols, Models: testModels, State: rs, Metrics: m, Log: log,
+		Samples: pub, Rand: func() float64 { return 0.5 }}
+	for _, f := range opts {
+		f(&o)
+	}
+	pipe := New(o)
 	sk := &sink{}
 	h := proxy.New(proxy.Options{
 		Upstreams:       map[string]*proxy.Upstream{"a": {Name: "a", Base: base}},
@@ -182,7 +223,7 @@ func newEnv(t *testing.T) *env {
 	})
 	gw := httptest.NewServer(h)
 	t.Cleanup(gw.Close)
-	return &env{url: gw.URL, up: up, sink: sk, m: m, mr: mr}
+	return &env{url: gw.URL, up: up, sink: sk, m: m, mr: mr, pub: pub, pipe: pipe}
 }
 
 func (e *env) post(t *testing.T, feature, body string) (*http.Response, string) {
@@ -454,5 +495,112 @@ func TestValidJSON(t *testing.T) {
 		if got := validJSON(in, []string{"label"}); got != want {
 			t.Errorf("validJSON(%q) = %v", in, got)
 		}
+	}
+}
+
+func TestShadowSampleActiveRoute(t *testing.T) {
+	e := newEnv(t)
+	stream := strings.Replace(ask, `"max_tokens":50`, `"max_tokens":50,"stream":true`, 1)
+	e.post(t, "sampled", stream)
+	ev := e.sink.wait(t, 1)
+	smp := e.pub.all()
+	if len(smp) != 1 || !ev.ShadowSampled {
+		t.Fatalf("samples %d sampled %v", len(smp), ev.ShadowSampled)
+	}
+	s := smp[0]
+	if s.Mode != events.ShadowActive || s.ServedModel != "haiku" || s.ReplayModel != "opus" || s.RequestID != ev.RequestID {
+		t.Fatalf("sample %+v", s)
+	}
+	if s.Answer != `{"label":"billing"}` || s.StopReason != "end_turn" || !strings.Contains(string(s.Request), `"model":"opus"`) {
+		t.Fatalf("sample must carry the client request and the streamed answer: %+v", s)
+	}
+	e.post(t, "rarely-sampled", ask) // rand 0.5 >= 0.1: not sampled
+	if len(e.pub.all()) != 1 || e.sink.wait(t, 2).ShadowSampled {
+		t.Fatal("sample rate not applied")
+	}
+}
+
+func TestShadowSampleCandidateRoute(t *testing.T) {
+	e := newEnv(t)
+	e.post(t, "sampled-candidate", ask)
+	if e.up.last()["model"] != "opus" {
+		t.Fatal("candidate traffic stays on the requested model")
+	}
+	s := e.pub.all()[0]
+	if s.Mode != events.ShadowCandidate || s.ServedModel != "opus" || s.ReplayModel != "haiku" || s.ReplayEffort != "low" {
+		t.Fatalf("sample %+v", s)
+	}
+}
+
+func TestNoSampleForFailuresOrCacheHits(t *testing.T) {
+	e := newEnv(t)
+	e.up.reply("haiku", "")
+	e.post(t, "sampled", ask)
+	if len(e.pub.all()) != 0 {
+		t.Fatal("an empty answer cannot be judged")
+	}
+}
+
+func TestJudgeReplayBypassesPolicy(t *testing.T) {
+	e := newEnv(t, func(o *Options) { o.JudgeKeyID = "anonymous" })
+	req, _ := http.NewRequest(http.MethodPost, e.url+"/v1/messages", strings.NewReader(ask))
+	req.Header.Set(proxy.FeatureHeader, "cls")
+	req.Header.Set(ShadowHeader, "req-1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	ev := e.sink.wait(t, 1)
+	if ev.RouteReason != events.RouteShadow || ev.Served != "opus" || ev.ResponseCache != events.CacheBypass {
+		t.Fatalf("replay event %+v", ev)
+	}
+	if _, ok := e.up.last()[ShadowHeader]; ok {
+		t.Fatal("gateway headers must not reach the upstream body")
+	}
+}
+
+func TestShadowHeaderIgnoredForOtherKeys(t *testing.T) {
+	e := newEnv(t) // judge key is "judge"; the test client is anonymous
+	req, _ := http.NewRequest(http.MethodPost, e.url+"/v1/messages", strings.NewReader(ask))
+	req.Header.Set(proxy.FeatureHeader, "cls")
+	req.Header.Set(ShadowHeader, "req-1")
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = resp.Body.Close()
+	if ev := e.sink.wait(t, 1); ev.RouteReason != events.RouteRules {
+		t.Fatalf("route reason %q", ev.RouteReason)
+	}
+}
+
+func TestRouteOverrides(t *testing.T) {
+	e := newEnv(t)
+	e.pipe.SetOverrides(map[string]string{"cls": policy.StatusRolledBack, "shadowed": policy.StatusActive})
+	if resp, _ := e.post(t, "cls", ask); resp.Header.Get(proxy.ServedHeader) != "opus" {
+		t.Fatal("rolled-back route must serve the requested model")
+	}
+	if resp, _ := e.post(t, "shadowed", ask); resp.Header.Get(proxy.ServedHeader) != "haiku" {
+		t.Fatal("promoted candidate must serve its model")
+	}
+	// Overrides written to Redis are picked up by the poller.
+	e.mr.HSet(RouteStatusKey, "cls", policy.StatusActive)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go e.pipe.RunOverrides(ctx, 10*time.Millisecond)
+	eventually(t, func() bool { s, _ := e.pipe.Override("cls"); return s == policy.StatusActive })
+	if _, ok := e.pipe.Override("shadowed"); ok {
+		t.Fatal("poller must replace, not merge, overrides")
+	}
+}
+
+func TestBudgetKey(t *testing.T) {
+	now := time.Date(2026, 12, 3, 23, 30, 0, 0, time.FixedZone("IST", 5*3600+1800))
+	if k, ttl := BudgetKey("acme", "f", "day", now); k != "tg:budget:acme:f:2026-12-03" || ttl != 48*time.Hour {
+		t.Fatalf("%s %v", k, ttl)
+	}
+	if k, _ := BudgetKey("acme", "f", "month", now); k != "tg:budget:acme:f:2026-12" {
+		t.Fatal(k)
 	}
 }

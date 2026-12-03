@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/json"
 	"log/slog"
+	"math/rand/v2"
 	"net/http"
 	"strconv"
 	"strings"
@@ -36,9 +37,20 @@ type Pipeline struct {
 	m        *metrics.Metrics
 	log      *slog.Logger
 	now      func() time.Time
+	samples  events.Publisher
+	judgeKey string
+	rand     func() float64
 
-	lastPrefix sync.Map // feature -> last prompt prefix hash (cache-breaker detection)
+	lastPrefix sync.Map                          // feature -> last prompt prefix hash (cache-breaker detection)
+	overrides  atomic.Pointer[map[string]string] // feature -> route status set by the promotion controller
 }
+
+// RouteStatusKey is the Redis hash of route status overrides (feature -> status), written
+// by the admin API on behalf of the promotion controller.
+const RouteStatusKey = "tg:route_status"
+
+// ShadowHeader marks a judge replay; it is honoured only for the judge's API key.
+const ShadowHeader = "X-Tokengate-Shadow-Of"
 
 // Options configure a Pipeline. Only Prices, Metrics and Log are required: without
 // policies every feature is passthrough, without State nothing is cached or limited.
@@ -51,13 +63,26 @@ type Options struct {
 	Metrics  *metrics.Metrics
 	Log      *slog.Logger
 	Now      func() time.Time
+	// Samples receives shadow samples; nil disables shadow evaluation.
+	Samples events.Publisher
+	// JudgeKeyID is the API key id whose requests may be marked as shadow replays.
+	JudgeKeyID string
+	// Rand returns a number in [0,1) for sampling decisions.
+	Rand func() float64
 }
 
 // New returns a Pipeline.
 func New(o Options) *Pipeline {
-	p := &Pipeline{policies: o.Policies, models: o.Models, state: o.State, router: o.Router, m: o.Metrics, log: o.Log, now: o.Now}
+	p := &Pipeline{policies: o.Policies, models: o.Models, state: o.State, router: o.Router, m: o.Metrics, log: o.Log,
+		now: o.Now, samples: o.Samples, judgeKey: o.JudgeKeyID, rand: o.Rand}
 	if p.now == nil {
 		p.now = time.Now
+	}
+	if p.rand == nil {
+		p.rand = rand.Float64
+	}
+	if p.judgeKey == "" {
+		p.judgeKey = "judge"
 	}
 	p.prices.Store(o.Prices)
 	return p
@@ -70,6 +95,57 @@ type reqState struct {
 	budgetKey string
 	budgetTTL time.Duration
 	escalated bool
+	shadow    *events.ShadowSample // pending sample, published when the request succeeds
+}
+
+// RunOverrides polls route status overrides from Redis until ctx is done. On failure the
+// last known overrides stay in force.
+func (p *Pipeline) RunOverrides(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		if m, ok := p.state.HGetAll(ctx, RouteStatusKey); ok {
+			p.overrides.Store(&m)
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
+
+// BudgetKey is the Redis counter (micro-USD) for a tenant's feature budget in the period
+// containing now, and how long the counter is kept.
+func BudgetKey(tenant, feature, per string, now time.Time) (string, time.Duration) {
+	now = now.UTC()
+	period, ttl := now.Format("2006-01-02"), 48*time.Hour
+	if per == "month" {
+		period, ttl = now.Format("2006-01"), 62*24*time.Hour
+	}
+	return "tg:budget:" + tenant + ":" + feature + ":" + period, ttl
+}
+
+// Override returns the route status override for a feature, if any.
+func (p *Pipeline) Override(feature string) (string, bool) {
+	if m := p.overrides.Load(); m != nil {
+		s, ok := (*m)[feature]
+		return s, ok
+	}
+	return "", false
+}
+
+// SetOverrides replaces the known overrides immediately (after an admin write).
+func (p *Pipeline) SetOverrides(m map[string]string) { p.overrides.Store(&m) }
+
+// status is the effective route status of a feature.
+func (p *Pipeline) status(feature, configured string) string {
+	if m := p.overrides.Load(); m != nil {
+		if s, ok := (*m)[feature]; ok {
+			return s
+		}
+	}
+	return configured
 }
 
 func st(x *proxy.Exchange) *reqState {
@@ -97,6 +173,12 @@ func (p *Pipeline) Admit(ctx context.Context, x *proxy.Exchange) *proxy.Rejectio
 	if pol.BaselineModel != "" {
 		e.Baseline = pol.BaselineModel
 	}
+	if x.Header.Get(ShadowHeader) != "" && x.Identity.KeyID == p.judgeKey {
+		// A judge replay: forwarded as asked, with no limits, cache or routing. Its cost is
+		// reported separately as route_reason=shadow.
+		e.RouteReason = events.RouteShadow
+		return nil
+	}
 	now := p.now().UTC()
 
 	if rl := pol.RateLimit; rl != nil {
@@ -108,11 +190,7 @@ func (p *Pipeline) Admit(ctx context.Context, x *proxy.Exchange) *proxy.Rejectio
 		}
 	}
 	if b := pol.Budget; b != nil {
-		period, ttl := now.Format("2006-01-02"), 48*time.Hour
-		if b.Per == "month" {
-			period, ttl = now.Format("2006-01"), 62*24*time.Hour
-		}
-		s.budgetKey, s.budgetTTL = "tg:budget:"+x.Identity.Tenant+":"+x.Feature+":"+period, ttl
+		s.budgetKey, s.budgetTTL = BudgetKey(x.Identity.Tenant, x.Feature, b.Per, now)
 		if spent, ok := p.state.GetInt(ctx, s.budgetKey); ok && spent >= b.USD.Micro() {
 			p.m.BudgetRejects.WithLabelValues(p.FeatureLabel(x.Feature), "budget").Inc()
 			return &proxy.Rejection{Status: http.StatusTooManyRequests, Type: "rate_limit_error",
@@ -121,7 +199,11 @@ func (p *Pipeline) Admit(ctx context.Context, x *proxy.Exchange) *proxy.Rejectio
 	}
 
 	e.RouterFeatures = router.Features(x.Req)
-	p.route(x, pol)
+	active := pol.Route.Mode != policy.ModePassthrough && p.status(x.Feature, pol.Route.Status) == policy.StatusActive
+	if active {
+		p.route(x, pol)
+	}
+	p.sample(x, pol, s, active)
 
 	if pol.PromptCache == "auto" {
 		if c, ok := p.models[x.Out.Model]; ok && c.PromptCache && promptcache.Inject(x.Out, c.MinCacheTokens) {
@@ -137,31 +219,32 @@ func (p *Pipeline) Admit(ctx context.Context, x *proxy.Exchange) *proxy.Rejectio
 	// features never share entries (invariant 4: only opted-in features look it up).
 	e.RequestHash = x.Req.Hash(x.Req.Keys(), x.Identity.Tenant, x.Feature)
 	if pol.ResponseCache.Enabled && p.state != nil {
-		s.cacheKey = "tg:rc:" + e.RequestHash
+		s.cacheKey = "tg:rc:" + x.Out.Model + ":" + e.RequestHash // entries are per served model
 		e.ResponseCache = events.CacheMiss
 	}
 	return nil
+}
+
+// target is the model a route sends a request to.
+func (p *Pipeline) target(x *proxy.Exchange, r policy.Route) string {
+	if r.Mode == policy.ModeRules {
+		return r.Model
+	}
+	m := p.router.Current()
+	if m == nil {
+		return r.Candidates[len(r.Candidates)-1] // no trained model yet: the strongest candidate
+	}
+	choice, _ := m.Choose(r.Candidates, x.Event.RouterFeatures, r.Threshold)
+	return choice
 }
 
 // route rewrites the model and effort for an active route. Candidate and rolled-back
 // routes leave traffic on the requested model.
 func (p *Pipeline) route(x *proxy.Exchange, pol *policy.Feature) {
 	r := pol.Route
-	if !r.Active() {
-		return
-	}
-	switch r.Mode {
-	case policy.ModeRules:
-		x.Out.SetModel(r.Model)
-		x.Event.RouteReason = events.RouteRules
-	case policy.ModeLearned:
-		m := p.router.Current()
-		if m == nil {
-			x.Out.SetModel(r.Candidates[len(r.Candidates)-1])
-		} else {
-			choice, _ := m.Choose(r.Candidates, x.Event.RouterFeatures, r.Threshold)
-			x.Out.SetModel(choice)
-		}
+	x.Out.SetModel(p.target(x, r))
+	x.Event.RouteReason = events.RouteRules
+	if r.Mode == policy.ModeLearned {
 		x.Event.RouteReason = events.RouteLearned
 	}
 	if r.Effort != "" {
@@ -365,11 +448,58 @@ func (p *Pipeline) Cost(x *proxy.Exchange, model string, u usage.Usage) {
 	}
 }
 
-// Finish charges the request to its feature's budget.
+// sample decides whether a routed request goes to the shadow judge. Active routes are
+// compared against the baseline model; candidate routes are evaluated on the model they
+// would use, while the client still gets the baseline answer.
+func (p *Pipeline) sample(x *proxy.Exchange, pol *policy.Feature, s *reqState, active bool) {
+	if p.samples == nil || pol.ShadowSampleRate <= 0 || pol.Route.Mode == policy.ModePassthrough {
+		return
+	}
+	if p.rand() >= pol.ShadowSampleRate {
+		return
+	}
+	smp := &events.ShadowSample{
+		SchemaVersion: events.SchemaVersion, RequestID: x.Event.RequestID,
+		Tenant: x.Event.Tenant, Feature: x.Feature,
+	}
+	if active {
+		smp.Mode, smp.ReplayModel = events.ShadowActive, x.Event.Baseline
+	} else {
+		smp.Mode, smp.ReplayModel, smp.ReplayEffort = events.ShadowCandidate, p.target(x, pol.Route), pol.Route.Effort
+	}
+	s.shadow = smp
+	x.CollectText = true
+}
+
+// publishSample sends the pending shadow sample of a successful, uncached request.
+func (p *Pipeline) publishSample(x *proxy.Exchange, smp *events.ShadowSample) {
+	e := x.Event
+	if e.Status != events.StatusOK || e.ResponseCache == events.CacheHit || x.Result.Text == "" {
+		return
+	}
+	smp.ServedModel = x.Out.Model
+	if smp.ServedModel == smp.ReplayModel && smp.ReplayEffort == "" {
+		return // nothing to compare, e.g. an escalation already landed on the baseline
+	}
+	body, err := x.Req.Body()
+	if err != nil {
+		return
+	}
+	smp.EventTime, smp.Request = e.EventTime, body
+	smp.Answer, smp.StopReason = x.Result.Text, x.Result.StopReason
+	p.samples.Publish(events.ShadowTopic, smp.RequestID, smp)
+	e.ShadowSampled = true
+	p.m.ShadowSamples.WithLabelValues(p.FeatureLabel(x.Feature)).Inc()
+}
+
+// Finish charges the request to its feature's budget and publishes its shadow sample.
 func (p *Pipeline) Finish(x *proxy.Exchange) {
 	s := st(x)
 	if s.budgetKey != "" && x.Event.CostUSD > 0 {
 		p.state.IncrByAsync(s.budgetKey, x.Event.CostUSD.Micro(), s.budgetTTL)
+	}
+	if s.shadow != nil {
+		p.publishSample(x, s.shadow)
 	}
 }
 

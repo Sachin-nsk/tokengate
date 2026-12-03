@@ -1,0 +1,154 @@
+openapi: 3.1.0
+info:
+  title: Tokengate admin API
+  version: 1.0.0
+  description: |
+    Operator API served on TOKENGATE_ADMIN_ADDR (default :8081), separate from the proxy port.
+    Used by the shadow-evaluation promotion controller and by operators. Every call needs
+    `Authorization: Bearer $TOKENGATE_ADMIN_TOKEN`.
+servers:
+  - url: http://localhost:8081
+security:
+  - bearer: []
+paths:
+  /admin/v1/policies:
+    get:
+      summary: Current policy set
+      responses:
+        "200":
+          description: Policies in force
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [version, features]
+                properties:
+                  version: { type: string }
+                  features: { type: array, items: { $ref: "#/components/schemas/Feature" } }
+        "401": { $ref: "#/components/responses/Error" }
+  /admin/v1/policies/reload:
+    post:
+      summary: Re-read the policy file now
+      description: On a validation error the last good policies stay in force.
+      responses:
+        "200":
+          description: Reloaded
+          content:
+            application/json:
+              schema: { type: object, properties: { version: { type: string } } }
+        "401": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /admin/v1/routes:
+    get:
+      summary: Routed features with configured and effective status
+      responses:
+        "200":
+          description: Routes
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  routes: { type: array, items: { $ref: "#/components/schemas/Feature" } }
+        "401": { $ref: "#/components/responses/Error" }
+  /admin/v1/routes/{feature}:
+    parameters:
+      - { name: feature, in: path, required: true, schema: { type: string } }
+    put:
+      summary: Override a route's status (promote or roll back)
+      description: |
+        Stored in Redis and picked up by every gateway instance within five seconds.
+        The policy file is not changed; DELETE returns the route to its configured status.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [status]
+              properties:
+                status: { type: string, enum: [active, candidate, rolled_back] }
+                reason: { type: string, description: Free text for the audit log }
+      responses:
+        "200":
+          description: Updated route
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Feature" }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+    delete:
+      summary: Remove a status override
+      responses:
+        "200":
+          description: Route back on its configured status
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Feature" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+  /admin/v1/budgets/{tenant}/{feature}:
+    parameters:
+      - { name: tenant, in: path, required: true, schema: { type: string } }
+      - { name: feature, in: path, required: true, schema: { type: string } }
+    get:
+      summary: Spend against a feature budget in the current period
+      responses:
+        "200":
+          description: Budget status (USD, 9 decimal places)
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  tenant: { type: string }
+                  feature: { type: string }
+                  per: { type: string, enum: [day, month] }
+                  limit_usd: { type: string, example: "20.000000000" }
+                  spent_usd: { type: string }
+                  remaining_usd: { type: string }
+        "400": { $ref: "#/components/responses/Error" }
+        "401": { $ref: "#/components/responses/Error" }
+        "404": { $ref: "#/components/responses/Error" }
+        "503": { $ref: "#/components/responses/Error" }
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema: { type: object, properties: { error: { type: string } } }
+  schemas:
+    Feature:
+      type: object
+      required: [name, mode, configured_status, effective_status]
+      properties:
+        name: { type: string }
+        baseline_model: { type: string }
+        mode: { type: string, enum: [passthrough, rules, learned] }
+        model: { type: string }
+        candidates: { type: array, items: { type: string } }
+        effort: { type: string }
+        configured_status: { type: string, enum: [active, candidate, rolled_back] }
+        override: { type: string, enum: [active, candidate, rolled_back] }
+        effective_status: { type: string, enum: [active, candidate, rolled_back] }
+        shadow_sample_rate: { type: number }
+        response_cache: { type: boolean }
+        prompt_cache: { type: string, enum: [auto, "off"] }
+        budget_usd: { type: string }
+        budget_per: { type: string, enum: [day, month] }
+        gate:
+          type: object
+          properties:
+            min_samples: { type: integer }
+            min_win_or_tie: { type: number }
+            window_hours: { type: integer }
+            auto_promote: { type: boolean }
+            auto_rollback: { type: boolean }

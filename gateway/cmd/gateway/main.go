@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/sachin-nsk/tokengate/gateway/internal/admin"
 	"github.com/sachin-nsk/tokengate/gateway/internal/auth"
 	"github.com/sachin-nsk/tokengate/gateway/internal/config"
 	"github.com/sachin-nsk/tokengate/gateway/internal/events"
@@ -110,9 +111,16 @@ func run(log *slog.Logger) error {
 	if cfg.RouterModelFile != "" {
 		go rtr.Watch(ctx.Done(), 10*time.Second)
 	}
-	pipe := pipeline.New(pipeline.Options{
+	popts := pipeline.Options{
 		Prices: prices, Policies: policies, Models: file.Models, State: redis, Router: rtr, Metrics: m, Log: log,
-	})
+	}
+	if kafka != nil {
+		popts.Samples = kafka
+	}
+	pipe := pipeline.New(popts)
+	if redis != nil {
+		go pipe.RunOverrides(ctx, 5*time.Second)
+	}
 
 	upstreams := map[string]*proxy.Upstream{}
 	for _, u := range file.Upstreams {
@@ -158,8 +166,21 @@ func run(log *slog.Logger) error {
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	errc := make(chan error, 1)
+	errc := make(chan error, 2)
 	go func() { errc <- srv.ListenAndServe() }()
+
+	var adminSrv *http.Server
+	if cfg.AdminToken != "" && policies != nil {
+		adminSrv = &http.Server{
+			Addr:              cfg.AdminAddr,
+			Handler:           admin.New(admin.Options{Token: cfg.AdminToken, Policies: policies, Pipeline: pipe, State: redis}),
+			ReadHeaderTimeout: 5 * time.Second,
+		}
+		go func() { errc <- adminSrv.ListenAndServe() }()
+		log.Info("admin API started", "addr", cfg.AdminAddr)
+	} else {
+		log.Warn("admin API disabled: set TOKENGATE_ADMIN_TOKEN and TOKENGATE_POLICIES_FILE")
+	}
 	log.Info("gateway started", "addr", cfg.ListenAddr, "env", cfg.Env, "upstreams", len(upstreams), "models", file.ModelNames())
 
 	select {
@@ -171,6 +192,9 @@ func run(log *slog.Logger) error {
 		log.Info("shutting down: draining in-flight requests", "timeout", cfg.ShutdownTimeout)
 		sctx, cancel := context.WithTimeout(context.Background(), cfg.ShutdownTimeout)
 		defer cancel()
+		if adminSrv != nil {
+			_ = adminSrv.Shutdown(sctx)
+		}
 		if err := srv.Shutdown(sctx); err != nil {
 			log.Error("shutdown", "err", err)
 		}
