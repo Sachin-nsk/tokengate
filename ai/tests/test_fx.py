@@ -16,7 +16,9 @@ def rate(date: str, cur: str, per: str, rev: int = 1) -> Rate:
 
 def test_only_new_rows_are_inserted() -> None:
     existing = {(dt.date(2026, 11, 2), "INR", 1): Decimal("84.50")}
-    todo = plan_inserts(existing, [rate("2026-11-02", "INR", "84.50"), rate("2026-11-03", "INR", "85")])
+    todo = plan_inserts(
+        existing, [rate("2026-11-02", "INR", "84.50"), rate("2026-11-03", "INR", "85")]
+    )
     assert [r.date for r in todo] == [dt.date(2026, 11, 3)]
 
 
@@ -28,7 +30,9 @@ def test_changing_a_published_rate_is_refused() -> None:
 
 def test_correction_as_new_revision_is_allowed() -> None:
     existing = {(dt.date(2026, 11, 2), "INR", 1): Decimal("84.50")}
-    todo = plan_inserts(existing, [rate("2026-11-02", "INR", "84.50"), rate("2026-11-02", "INR", "84.60", 2)])
+    todo = plan_inserts(
+        existing, [rate("2026-11-02", "INR", "84.50"), rate("2026-11-02", "INR", "84.60", 2)]
+    )
     assert [r.revision for r in todo] == [2]
 
 

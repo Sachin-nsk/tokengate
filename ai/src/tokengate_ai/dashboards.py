@@ -67,8 +67,9 @@ def prom_target(expr: str, legend: str, ref: str = "A") -> dict[str, Any]:
     return {"refId": ref, "datasource": PROM, "expr": expr, "legendFormat": legend}
 
 
-def stat(title: str, target: dict[str, Any], unit: str = "none", decimals: int = 2,
-         description: str = "") -> dict[str, Any]:
+def stat(
+    title: str, target: dict[str, Any], unit: str = "none", decimals: int = 2, description: str = ""
+) -> dict[str, Any]:
     return {
         "type": "stat",
         "title": title,
@@ -76,13 +77,22 @@ def stat(title: str, target: dict[str, Any], unit: str = "none", decimals: int =
         "datasource": target["datasource"],
         "targets": [target],
         "fieldConfig": {"defaults": {"unit": unit, "decimals": decimals}, "overrides": []},
-        "options": {"reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
-                    "colorMode": "none", "graphMode": "none", "textMode": "value"},
+        "options": {
+            "reduceOptions": {"calcs": ["lastNotNull"], "fields": "", "values": False},
+            "colorMode": "none",
+            "graphMode": "none",
+            "textMode": "value",
+        },
     }
 
 
-def timeseries(title: str, targets: list[dict[str, Any]], unit: str = "none",
-               stack: bool = False, description: str = "") -> dict[str, Any]:
+def timeseries(
+    title: str,
+    targets: list[dict[str, Any]],
+    unit: str = "none",
+    stack: bool = False,
+    description: str = "",
+) -> dict[str, Any]:
     return {
         "type": "timeseries",
         "title": title,
@@ -92,14 +102,22 @@ def timeseries(title: str, targets: list[dict[str, Any]], unit: str = "none",
         "fieldConfig": {
             "defaults": {
                 "unit": unit,
-                "custom": {"fillOpacity": 15 if stack else 0, "lineWidth": 2,
-                           "stacking": {"mode": "normal" if stack else "none"}},
+                "custom": {
+                    "fillOpacity": 15 if stack else 0,
+                    "lineWidth": 2,
+                    "stacking": {"mode": "normal" if stack else "none"},
+                },
             },
             "overrides": [],
         },
-        "options": {"legend": {"displayMode": "table", "placement": "bottom",
-                               "calcs": ["sum"] if unit != "percentunit" else ["mean"]},
-                    "tooltip": {"mode": "multi"}},
+        "options": {
+            "legend": {
+                "displayMode": "table",
+                "placement": "bottom",
+                "calcs": ["sum"] if unit != "percentunit" else ["mean"],
+            },
+            "tooltip": {"mode": "multi"},
+        },
     }
 
 
@@ -122,23 +140,33 @@ def text(content: str) -> dict[str, Any]:
 def currency_vars() -> list[dict[str, Any]]:
     return [
         {
-            "name": "currency", "label": "Currency", "type": "custom",
+            "name": "currency",
+            "label": "Currency",
+            "type": "custom",
             "query": "INR,USD,EUR,GBP",
             "current": {"text": "INR", "value": "INR"},
-            "options": [{"text": c, "value": c, "selected": c == "INR"} for c in ("INR", "USD", "EUR", "GBP")],
+            "options": [
+                {"text": c, "value": c, "selected": c == "INR"}
+                for c in ("INR", "USD", "EUR", "GBP")
+            ],
         },
         {
-            "name": "fx_mode", "label": "FX", "type": "custom",
+            "name": "fx_mode",
+            "label": "FX",
+            "type": "custom",
             "query": "daily,pinned",
             "current": {"text": "daily", "value": "daily"},
-            "options": [{"text": m, "value": m, "selected": m == "daily"} for m in ("daily", "pinned")],
+            "options": [
+                {"text": m, "value": m, "selected": m == "daily"} for m in ("daily", "pinned")
+            ],
             "description": "daily: each day at its own rate. pinned: one rate (end of range) for all days.",
         },
     ]
 
 
-def dashboard(uid: str, title: str, b: Builder, variables: list[dict[str, Any]],
-              time_from: str = "now-6h") -> dict[str, Any]:
+def dashboard(
+    uid: str, title: str, b: Builder, variables: list[dict[str, Any]], time_from: str = "now-6h"
+) -> dict[str, Any]:
     return {
         "uid": uid,
         "title": title,
@@ -150,7 +178,9 @@ def dashboard(uid: str, title: str, b: Builder, variables: list[dict[str, Any]],
         "refresh": "30s",
         "time": {"from": time_from, "to": "now"},
         "templating": {"list": variables},
-        "links": [{"type": "dashboards", "tags": ["tokengate"], "asDropdown": True, "title": "Tokengate"}],
+        "links": [
+            {"type": "dashboards", "tags": ["tokengate"], "asDropdown": True, "title": "Tokengate"}
+        ],
         "panels": b.panels,
     }
 
@@ -158,119 +188,408 @@ def dashboard(uid: str, title: str, b: Builder, variables: list[dict[str, Any]],
 def overview() -> dict[str, Any]:
     b = Builder()
     where = f"$__timeFilter(hour) AND {SERVED}"
-    b.add(text(
-        "**Savings** = counterfactual baseline − actual cost. The baseline re-prices each request "
-        "on its feature's baseline model with no prompt or response caching (ADR 0006). Costs are "
-        "stored in USD and converted at the selected currency's rate for each day (ADR 0008). "
-        "Shadow-evaluation replays are excluded and shown separately."), 24, 3)
-    b.add(stat("Actual cost (${currency})", ch_target(f"SELECT sum(cost) FROM {COST_HOURLY} WHERE {where}")), 4, 4)
-    b.add(stat("Baseline cost (${currency})", ch_target(f"SELECT sum(baseline_cost) FROM {COST_HOURLY} WHERE {where}")), 4, 4)
-    b.add(stat("Savings (${currency})", ch_target(
-        f"SELECT sum(baseline_cost) - sum(cost) FROM {COST_HOURLY} WHERE {where}")), 4, 4)
-    b.add(stat("Savings %", ch_target(
-        f"SELECT if(sum(baseline_cost_usd) = 0, 0, 1 - sum(cost_usd) / sum(baseline_cost_usd)) "
-        f"FROM tokengate.cost_by_feature_hourly WHERE {where}"), unit="percentunit", decimals=1), 4, 4)
-    b.add(stat("Requests", ch_target(
-        f"SELECT sum(requests) FROM tokengate.cost_by_feature_hourly WHERE {where}"), decimals=0), 4, 4)
-    b.add(stat("Response cache hit rate", ch_target(
-        f"SELECT sumIf(requests, response_cache = 'hit') / sum(requests) "
-        f"FROM tokengate.cost_by_feature_hourly WHERE {where}"), unit="percentunit", decimals=1), 4, 4)
+    b.add(
+        text(
+            "**Savings** = counterfactual baseline - actual cost. The baseline re-prices each request "
+            "on its feature's baseline model with no prompt or response caching (ADR 0006). Costs are "
+            "stored in USD and converted at the selected currency's rate for each day (ADR 0008). "
+            "Shadow-evaluation replays are excluded and shown separately."
+        ),
+        24,
+        3,
+    )
+    b.add(
+        stat(
+            "Actual cost (${currency})",
+            ch_target(f"SELECT sum(cost) FROM {COST_HOURLY} WHERE {where}"),
+        ),
+        4,
+        4,
+    )
+    b.add(
+        stat(
+            "Baseline cost (${currency})",
+            ch_target(f"SELECT sum(baseline_cost) FROM {COST_HOURLY} WHERE {where}"),
+        ),
+        4,
+        4,
+    )
+    b.add(
+        stat(
+            "Savings (${currency})",
+            ch_target(f"SELECT sum(baseline_cost) - sum(cost) FROM {COST_HOURLY} WHERE {where}"),
+        ),
+        4,
+        4,
+    )
+    b.add(
+        stat(
+            "Savings %",
+            ch_target(
+                f"SELECT if(sum(baseline_cost_usd) = 0, 0, 1 - sum(cost_usd) / sum(baseline_cost_usd)) "
+                f"FROM tokengate.cost_by_feature_hourly WHERE {where}"
+            ),
+            unit="percentunit",
+            decimals=1,
+        ),
+        4,
+        4,
+    )
+    b.add(
+        stat(
+            "Requests",
+            ch_target(f"SELECT sum(requests) FROM tokengate.cost_by_feature_hourly WHERE {where}"),
+            decimals=0,
+        ),
+        4,
+        4,
+    )
+    b.add(
+        stat(
+            "Response cache hit rate",
+            ch_target(
+                f"SELECT sumIf(requests, response_cache = 'hit') / sum(requests) "
+                f"FROM tokengate.cost_by_feature_hourly WHERE {where}"
+            ),
+            unit="percentunit",
+            decimals=1,
+        ),
+        4,
+        4,
+    )
 
-    b.add(timeseries("Actual vs baseline cost per hour (${currency})", [ch_target(
-        f"SELECT hour AS time, sum(cost) AS actual, sum(baseline_cost) AS baseline "
-        f"FROM {COST_HOURLY} WHERE {where} GROUP BY time ORDER BY time", "time_series")]), 16, 8)
-    b.add(timeseries("Requests by route", [ch_target(
-        f"SELECT hour AS time, route_reason, sum(requests) AS requests "
-        f"FROM tokengate.cost_by_feature_hourly WHERE $__timeFilter(hour) "
-        f"GROUP BY time, route_reason ORDER BY time", "time_series")], stack=True), 8, 8)
+    b.add(
+        timeseries(
+            "Actual vs baseline cost per hour (${currency})",
+            [
+                ch_target(
+                    f"SELECT hour AS time, sum(cost) AS actual, sum(baseline_cost) AS baseline "
+                    f"FROM {COST_HOURLY} WHERE {where} GROUP BY time ORDER BY time",
+                    "time_series",
+                )
+            ],
+        ),
+        16,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Requests by route",
+            [
+                ch_target(
+                    "SELECT hour AS time, route_reason, sum(requests) AS requests "
+                    "FROM tokengate.cost_by_feature_hourly WHERE $__timeFilter(hour) "
+                    "GROUP BY time, route_reason ORDER BY time",
+                    "time_series",
+                )
+            ],
+            stack=True,
+        ),
+        8,
+        8,
+    )
 
-    b.add(table("Features (${currency})", ch_target(
-        f"SELECT feature, sum(requests) AS requests, round(sum(cost), 4) AS actual, "
-        f"round(sum(baseline_cost), 4) AS baseline, round(sum(baseline_cost) - sum(cost), 4) AS savings, "
-        f"round(if(sum(baseline_cost) = 0, 0, 100 * (1 - sum(cost) / sum(baseline_cost))), 1) AS savings_pct, "
-        f"arrayStringConcat(groupUniqArray(served_model), ', ') AS served_models "
-        f"FROM {COST_HOURLY} WHERE {where} GROUP BY feature ORDER BY baseline DESC")), 24, 8)
+    b.add(
+        table(
+            "Features (${currency})",
+            ch_target(
+                f"SELECT feature, sum(requests) AS requests, round(sum(cost), 4) AS actual, "
+                f"round(sum(baseline_cost), 4) AS baseline, round(sum(baseline_cost) - sum(cost), 4) AS savings, "
+                f"round(if(sum(baseline_cost) = 0, 0, 100 * (1 - sum(cost) / sum(baseline_cost))), 1) AS savings_pct, "
+                f"arrayStringConcat(groupUniqArray(served_model), ', ') AS served_models "
+                f"FROM {COST_HOURLY} WHERE {where} GROUP BY feature ORDER BY baseline DESC"
+            ),
+        ),
+        24,
+        8,
+    )
 
-    b.add(stat("Shadow evaluation cost (${currency})", ch_target(
-        f"SELECT sum(cost) FROM {COST_HOURLY} WHERE $__timeFilter(hour) AND route_reason = 'shadow'"),
-        description="What the shadow judge spent replaying sampled requests on the baseline model."), 8, 4)
-    b.add(stat("Local-model share of requests", ch_target(
-        "SELECT sumIf(requests, served_model NOT LIKE 'claude-%') / sum(requests) "
-        f"FROM tokengate.cost_by_feature_hourly WHERE {where}"), unit="percentunit", decimals=1,
-        description="Requests served by Ollama. Their cost is an estimate (ADR 0007)."), 8, 4)
-    b.add(stat("Error rate", ch_target(
-        "SELECT sumIf(requests, status = 'upstream_error') / sum(requests) "
-        f"FROM tokengate.cost_by_feature_hourly WHERE {where}"), unit="percentunit", decimals=2), 8, 4)
+    b.add(
+        stat(
+            "Shadow evaluation cost (${currency})",
+            ch_target(
+                f"SELECT sum(cost) FROM {COST_HOURLY} WHERE $__timeFilter(hour) AND route_reason = 'shadow'"
+            ),
+            description="What the shadow judge spent replaying sampled requests on the baseline model.",
+        ),
+        8,
+        4,
+    )
+    b.add(
+        stat(
+            "Local-model share of requests",
+            ch_target(
+                "SELECT sumIf(requests, served_model NOT LIKE 'claude-%') / sum(requests) "
+                f"FROM tokengate.cost_by_feature_hourly WHERE {where}"
+            ),
+            unit="percentunit",
+            decimals=1,
+            description="Requests served by Ollama. Their cost is an estimate (ADR 0007).",
+        ),
+        8,
+        4,
+    )
+    b.add(
+        stat(
+            "Error rate",
+            ch_target(
+                "SELECT sumIf(requests, status = 'upstream_error') / sum(requests) "
+                f"FROM tokengate.cost_by_feature_hourly WHERE {where}"
+            ),
+            unit="percentunit",
+            decimals=2,
+        ),
+        8,
+        4,
+    )
     return dashboard("tokengate-overview", "Tokengate / Overview", b, currency_vars())
 
 
 def features() -> dict[str, Any]:
     b = Builder()
     where = f"$__timeFilter(hour) AND feature = '${{feature}}' AND {SERVED}"
-    b.add(timeseries("Cost by served model (${currency})", [ch_target(
-        f"SELECT hour AS time, served_model, sum(cost) AS cost FROM {COST_HOURLY} "
-        f"WHERE {where} GROUP BY time, served_model ORDER BY time", "time_series")], stack=True), 12, 8)
-    b.add(timeseries("Actual vs baseline (${currency})", [ch_target(
-        f"SELECT hour AS time, sum(cost) AS actual, sum(baseline_cost) AS baseline FROM {COST_HOURLY} "
-        f"WHERE {where} GROUP BY time ORDER BY time", "time_series")]), 12, 8)
-    b.add(timeseries("Tokens by kind", [ch_target(
-        "SELECT hour AS time, sum(input_tokens) AS input, sum(cache_read_tokens) AS cache_read, "
-        "sum(cache_write_tokens) AS cache_write, sum(output_tokens) AS output "
-        f"FROM tokengate.cost_by_feature_hourly WHERE {where} GROUP BY time ORDER BY time",
-        "time_series")], stack=True), 12, 8)
-    b.add(timeseries("Response cache", [ch_target(
-        "SELECT hour AS time, response_cache, sum(requests) AS requests "
-        f"FROM tokengate.cost_by_feature_hourly WHERE {where} GROUP BY time, response_cache ORDER BY time",
-        "time_series")], stack=True), 12, 8)
-    b.add(timeseries("Latency (ms)", [ch_target(
-        "SELECT hour AS time, quantilesMerge(0.5, 0.9, 0.99)(total_ms)[1] AS p50, "
-        "quantilesMerge(0.5, 0.9, 0.99)(total_ms)[3] AS p99, "
-        "quantilesMerge(0.5, 0.9, 0.99)(ttft_ms)[1] AS ttft_p50 "
-        "FROM tokengate.latency_by_route_hourly WHERE $__timeFilter(hour) AND feature = '${feature}' "
-        "GROUP BY time ORDER BY time", "time_series")], unit="ms"), 12, 8)
-    b.add(table("Recent requests", ch_target(
-        "SELECT event_time, request_id, served_model, effort, route_reason, response_cache, "
-        "input_tokens, cache_read_tokens, output_tokens, round(cost, 6) AS cost, status, stop_reason "
-        f"FROM {EVENTS} WHERE $__timeFilter(event_time) AND feature = '${{feature}}' "
-        "ORDER BY event_time DESC LIMIT 100"),
-        description="Metadata only: prompts and completions are never stored."), 12, 8)
+    b.add(
+        timeseries(
+            "Cost by served model (${currency})",
+            [
+                ch_target(
+                    f"SELECT hour AS time, served_model, sum(cost) AS cost FROM {COST_HOURLY} "
+                    f"WHERE {where} GROUP BY time, served_model ORDER BY time",
+                    "time_series",
+                )
+            ],
+            stack=True,
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Actual vs baseline (${currency})",
+            [
+                ch_target(
+                    f"SELECT hour AS time, sum(cost) AS actual, sum(baseline_cost) AS baseline FROM {COST_HOURLY} "
+                    f"WHERE {where} GROUP BY time ORDER BY time",
+                    "time_series",
+                )
+            ],
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Tokens by kind",
+            [
+                ch_target(
+                    "SELECT hour AS time, sum(input_tokens) AS input, sum(cache_read_tokens) AS cache_read, "
+                    "sum(cache_write_tokens) AS cache_write, sum(output_tokens) AS output "
+                    f"FROM tokengate.cost_by_feature_hourly WHERE {where} GROUP BY time ORDER BY time",
+                    "time_series",
+                )
+            ],
+            stack=True,
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Response cache",
+            [
+                ch_target(
+                    "SELECT hour AS time, response_cache, sum(requests) AS requests "
+                    f"FROM tokengate.cost_by_feature_hourly WHERE {where} GROUP BY time, response_cache ORDER BY time",
+                    "time_series",
+                )
+            ],
+            stack=True,
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Latency (ms)",
+            [
+                ch_target(
+                    "SELECT hour AS time, quantilesMerge(0.5, 0.9, 0.99)(total_ms)[1] AS p50, "
+                    "quantilesMerge(0.5, 0.9, 0.99)(total_ms)[3] AS p99, "
+                    "quantilesMerge(0.5, 0.9, 0.99)(ttft_ms)[1] AS ttft_p50 "
+                    "FROM tokengate.latency_by_route_hourly WHERE $__timeFilter(hour) AND feature = '${feature}' "
+                    "GROUP BY time ORDER BY time",
+                    "time_series",
+                )
+            ],
+            unit="ms",
+        ),
+        12,
+        8,
+    )
+    b.add(
+        table(
+            "Recent requests",
+            ch_target(
+                "SELECT event_time, request_id, served_model, effort, route_reason, response_cache, "
+                "input_tokens, cache_read_tokens, output_tokens, round(cost, 6) AS cost, status, stop_reason "
+                f"FROM {EVENTS} WHERE $__timeFilter(event_time) AND feature = '${{feature}}' "
+                "ORDER BY event_time DESC LIMIT 100"
+            ),
+            description="Metadata only: prompts and completions are never stored.",
+        ),
+        12,
+        8,
+    )
     feature_var = {
-        "name": "feature", "label": "Feature", "type": "query", "datasource": CH,
+        "name": "feature",
+        "label": "Feature",
+        "type": "query",
+        "datasource": CH,
         "query": "SELECT DISTINCT feature FROM tokengate.cost_by_feature_hourly ORDER BY feature",
-        "refresh": 2, "current": {},
+        "refresh": 2,
+        "current": {},
     }
-    return dashboard("tokengate-features", "Tokengate / Features", b, [feature_var, *currency_vars()])
+    return dashboard(
+        "tokengate-features", "Tokengate / Features", b, [feature_var, *currency_vars()]
+    )
 
 
 def gateway_health() -> dict[str, Any]:
     b = Builder()
-    b.add(timeseries("Requests per second by status", [prom_target(
-        "sum by (status) (rate(tokengate_requests_total[1m]))", "{{status}}")], unit="reqps", stack=True), 12, 8)
-    b.add(timeseries("Gateway overhead (excludes upstream time)", [
-        prom_target("histogram_quantile(0.5, sum by (le) (rate(tokengate_gateway_overhead_seconds_bucket[1m])))", "p50"),
-        prom_target("histogram_quantile(0.99, sum by (le) (rate(tokengate_gateway_overhead_seconds_bucket[1m])))", "p99", "B"),
-    ], unit="s", description="Target: p99 < 2 ms (S1)."), 12, 8)
-    b.add(timeseries("In-flight requests", [prom_target("tokengate_in_flight_requests", "in flight")]), 8, 8)
-    b.add(timeseries("Events sent / dropped", [
-        prom_target("rate(tokengate_events_sent_total[1m])", "sent"),
-        prom_target("sum by (reason) (rate(tokengate_events_dropped_total[1m]))", "dropped {{reason}}", "B"),
-    ], unit="ops"), 8, 8)
-    b.add(timeseries("Dependency failures (failed open)", [prom_target(
-        "sum by (dependency, op) (rate(tokengate_dependency_failures_total[1m]))", "{{dependency}} {{op}}")],
-        unit="ops"), 8, 8)
-    b.add(timeseries("TTFT p50 / p95 by feature", [
-        prom_target("histogram_quantile(0.5, sum by (le, feature) (rate(tokengate_ttft_seconds_bucket[5m])))", "p50 {{feature}}"),
-        prom_target("histogram_quantile(0.95, sum by (le, feature) (rate(tokengate_ttft_seconds_bucket[5m])))", "p95 {{feature}}", "B"),
-    ], unit="s"), 12, 8)
-    b.add(timeseries("Prompt cache: injections and prefix changes", [
-        prom_target("sum by (feature) (rate(tokengate_prompt_cache_injections_total[5m]))", "injected {{feature}}"),
-        prom_target("sum by (feature) (rate(tokengate_prompt_prefix_changes_total[5m]))", "prefix changed {{feature}}", "B"),
-    ], unit="ops", description="A high prefix-change rate means something in the prompt prefix varies per request (a cache breaker)."), 12, 8)
-    b.add(timeseries("Budget and rate-limit rejections", [prom_target(
-        "sum by (feature, kind) (rate(tokengate_budget_rejections_total[5m]))", "{{feature}} {{kind}}")], unit="ops"), 12, 8)
-    b.add(timeseries("Escalations", [prom_target(
-        "sum by (feature, from_model, reason) (rate(tokengate_escalations_total[5m]))", "{{feature}} {{from_model}} {{reason}}")],
-        unit="ops"), 12, 8)
+    b.add(
+        timeseries(
+            "Requests per second by status",
+            [prom_target("sum by (status) (rate(tokengate_requests_total[1m]))", "{{status}}")],
+            unit="reqps",
+            stack=True,
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Gateway overhead (excludes upstream time)",
+            [
+                prom_target(
+                    "histogram_quantile(0.5, sum by (le) (rate(tokengate_gateway_overhead_seconds_bucket[1m])))",
+                    "p50",
+                ),
+                prom_target(
+                    "histogram_quantile(0.99, sum by (le) (rate(tokengate_gateway_overhead_seconds_bucket[1m])))",
+                    "p99",
+                    "B",
+                ),
+            ],
+            unit="s",
+            description="Target: p99 < 2 ms (S1).",
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "In-flight requests", [prom_target("tokengate_in_flight_requests", "in flight")]
+        ),
+        8,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Events sent / dropped",
+            [
+                prom_target("rate(tokengate_events_sent_total[1m])", "sent"),
+                prom_target(
+                    "sum by (reason) (rate(tokengate_events_dropped_total[1m]))",
+                    "dropped {{reason}}",
+                    "B",
+                ),
+            ],
+            unit="ops",
+        ),
+        8,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Dependency failures (failed open)",
+            [
+                prom_target(
+                    "sum by (dependency, op) (rate(tokengate_dependency_failures_total[1m]))",
+                    "{{dependency}} {{op}}",
+                )
+            ],
+            unit="ops",
+        ),
+        8,
+        8,
+    )
+    b.add(
+        timeseries(
+            "TTFT p50 / p95 by feature",
+            [
+                prom_target(
+                    "histogram_quantile(0.5, sum by (le, feature) (rate(tokengate_ttft_seconds_bucket[5m])))",
+                    "p50 {{feature}}",
+                ),
+                prom_target(
+                    "histogram_quantile(0.95, sum by (le, feature) (rate(tokengate_ttft_seconds_bucket[5m])))",
+                    "p95 {{feature}}",
+                    "B",
+                ),
+            ],
+            unit="s",
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Prompt cache: injections and prefix changes",
+            [
+                prom_target(
+                    "sum by (feature) (rate(tokengate_prompt_cache_injections_total[5m]))",
+                    "injected {{feature}}",
+                ),
+                prom_target(
+                    "sum by (feature) (rate(tokengate_prompt_prefix_changes_total[5m]))",
+                    "prefix changed {{feature}}",
+                    "B",
+                ),
+            ],
+            unit="ops",
+            description="A high prefix-change rate means something in the prompt prefix varies per request (a cache breaker).",
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Budget and rate-limit rejections",
+            [
+                prom_target(
+                    "sum by (feature, kind) (rate(tokengate_budget_rejections_total[5m]))",
+                    "{{feature}} {{kind}}",
+                )
+            ],
+            unit="ops",
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Escalations",
+            [
+                prom_target(
+                    "sum by (feature, from_model, reason) (rate(tokengate_escalations_total[5m]))",
+                    "{{feature}} {{from_model}} {{reason}}",
+                )
+            ],
+            unit="ops",
+        ),
+        12,
+        8,
+    )
     return dashboard("tokengate-gateway", "Tokengate / Gateway health", b, [], "now-1h")
 
 
@@ -282,7 +601,9 @@ DASHBOARDS = {
 
 
 def render() -> dict[str, str]:
-    return {name: json.dumps(fn(), indent=2, sort_keys=True) + "\n" for name, fn in DASHBOARDS.items()}
+    return {
+        name: json.dumps(fn(), indent=2, sort_keys=True) + "\n" for name, fn in DASHBOARDS.items()
+    }
 
 
 def main(argv: list[str] | None = None) -> None:

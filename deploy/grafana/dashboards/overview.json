@@ -20,7 +20,7 @@
       },
       "id": 1,
       "options": {
-        "content": "**Savings** = counterfactual baseline \u2212 actual cost. The baseline re-prices each request on its feature's baseline model with no prompt or response caching (ADR 0006). Costs are stored in USD and converted at the selected currency's rate for each day (ADR 0008). Shadow-evaluation replays are excluded and shown separately.",
+        "content": "**Savings** = counterfactual baseline - actual cost. The baseline re-prices each request on its feature's baseline model with no prompt or response caching (ADR 0006). Costs are stored in USD and converted at the selected currency's rate for each day (ADR 0008). Shadow-evaluation replays are excluded and shown separately.",
         "mode": "markdown"
       },
       "title": "",

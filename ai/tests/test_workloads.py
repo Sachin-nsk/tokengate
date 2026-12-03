@@ -1,3 +1,4 @@
+import itertools
 import json
 import random
 from collections import Counter
@@ -36,7 +37,7 @@ def test_calls_are_valid_messages_requests(name: str) -> None:
     assert p["max_tokens"] > 0
     assert p["messages"][-1]["role"] == "user"
     roles = [m["role"] for m in p["messages"]]
-    assert all(r != s for r, s in zip(roles, roles[1:], strict=False)), "roles must alternate"
+    assert all(r != s for r, s in itertools.pairwise(roles)), "roles must alternate"
 
 
 def test_ticket_classifier_repeats_heavily() -> None:

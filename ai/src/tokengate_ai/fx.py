@@ -50,7 +50,9 @@ def read_file(path: Path) -> FxFile:
     return FxFile.model_validate(yaml.safe_load(path.read_text(encoding="utf-8")))
 
 
-def plan_inserts(existing: dict[tuple[dt.date, str, int], Decimal], rates: list[Rate]) -> list[Rate]:
+def plan_inserts(
+    existing: dict[tuple[dt.date, str, int], Decimal], rates: list[Rate]
+) -> list[Rate]:
     """Return the rates to insert, refusing any change to a published row."""
     out: list[Rate] = []
     seen: set[tuple[dt.date, str, int]] = set()

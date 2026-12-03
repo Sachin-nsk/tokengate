@@ -67,7 +67,9 @@ def _paragraphs(rng: random.Random, n: int, topic: str) -> str:
 # The RAG context is the same for every request in a run: a stable prefix to cache.
 _RAG_DOC = _paragraphs(random.Random(7), 40, "Router X")
 _RAG_QUESTIONS = [
-    f"What does section {s}.{p} say about the update interval?" for s in range(1, 30) for p in (1, 3)
+    f"What does section {s}.{p} say about the update interval?"
+    for s in range(1, 30)
+    for p in (1, 3)
 ]
 
 _CHAT_EASY = [
@@ -86,7 +88,7 @@ _CODE = [
     "func transfer(a, b *Account, amt int) {\n\ta.balance -= amt\n\tb.balance += amt\n}",
     "def load(path):\n    data = open(path).read()\n    return eval(data)",
     "for i := 0; i <= len(xs); i++ {\n\ttotal += xs[i]\n}",
-    "query = \"SELECT * FROM users WHERE name = '\" + name + \"'\"",
+    'query = "SELECT * FROM users WHERE name = \'" + name + "\'"',
     "go func() { results = append(results, compute()) }()",
 ]
 
@@ -126,9 +128,7 @@ def support_chat(rng: random.Random) -> Call:
     for t in range(turns - 1):
         messages.append({"role": "user", "content": rng.choice(_CHAT_EASY)})
         messages.append({"role": "assistant", "content": f"(earlier answer {t + 1})"})
-    messages.append(
-        {"role": "user", "content": rng.choice(_CHAT_HARD if hard else _CHAT_EASY)}
-    )
+    messages.append({"role": "user", "content": rng.choice(_CHAT_HARD if hard else _CHAT_EASY)})
     return Call(
         "support-chat",
         {
