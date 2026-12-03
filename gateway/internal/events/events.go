@@ -84,7 +84,7 @@ type Event struct {
 	ShadowSampled bool          `json:"shadow_sampled"`
 	// RouterFeatures are the numeric request features the learned router scores; they are
 	// logged so the router can be retrained from real traffic.
-	RouterFeatures []float64 `json:"router_features"`
+	RouterFeatures []float64 `json:"router_features,omitempty"`
 }
 
 // Sink receives events. Emit must not block; implementations drop and count when full.

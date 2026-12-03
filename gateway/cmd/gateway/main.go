@@ -16,7 +16,11 @@ import (
 
 	"github.com/sachin-nsk/tokengate/gateway/internal/auth"
 	"github.com/sachin-nsk/tokengate/gateway/internal/config"
+	"github.com/sachin-nsk/tokengate/gateway/internal/events"
+	"github.com/sachin-nsk/tokengate/gateway/internal/fx"
 	"github.com/sachin-nsk/tokengate/gateway/internal/metrics"
+	"github.com/sachin-nsk/tokengate/gateway/internal/pipeline"
+	"github.com/sachin-nsk/tokengate/gateway/internal/pricing"
 	"github.com/sachin-nsk/tokengate/gateway/internal/proxy"
 	"github.com/sachin-nsk/tokengate/gateway/internal/telemetry"
 )
@@ -57,6 +61,27 @@ func run(log *slog.Logger) error {
 	}
 	m := metrics.New()
 
+	rates, err := fx.Load(cfg.FXFile)
+	if err != nil {
+		return err
+	}
+	prices, err := pricing.Load(cfg.PricesFile, rates)
+	if err != nil {
+		return err
+	}
+
+	var sink events.Sink = events.Nop{}
+	var kafka *events.Kafka
+	if len(cfg.KafkaBrokers) > 0 {
+		if kafka, err = events.NewKafka(events.KafkaOptions{Brokers: cfg.KafkaBrokers, Topic: events.Topic, Buffer: cfg.EventBuffer}, m, log); err != nil {
+			return err
+		}
+		sink = kafka
+	} else {
+		log.Warn("TOKENGATE_KAFKA_BROKERS not set: events are discarded")
+	}
+	pipe := pipeline.New(pipeline.Options{Prices: prices, Metrics: m, Log: log})
+
 	upstreams := map[string]*proxy.Upstream{}
 	for _, u := range file.Upstreams {
 		base, err := url.Parse(u.BaseURL)
@@ -80,6 +105,8 @@ func run(log *slog.Logger) error {
 		Upstreams:       upstreams,
 		ModelUpstream:   modelUpstream,
 		Keys:            keys,
+		Sink:            sink,
+		Hooks:           pipe,
 		Metrics:         m,
 		Log:             log,
 		Client:          upstreamClient(),
@@ -114,6 +141,9 @@ func run(log *slog.Logger) error {
 		defer cancel()
 		if err := srv.Shutdown(sctx); err != nil {
 			log.Error("shutdown", "err", err)
+		}
+		if kafka != nil {
+			kafka.Close(sctx) // after Shutdown: no handler can emit any more
 		}
 		if err := shutdownTracing(sctx); err != nil {
 			log.Warn("trace flush", "err", err)
