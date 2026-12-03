@@ -1,8 +1,10 @@
 -- cost_estimate: true when cost_usd includes a price marked as an estimate in the price
 -- table (local models via Ollama, ADR 0007) rather than a provider list price. Rows written
--- before this migration are list-priced (no local model was routed), so the default is false.
+-- before this migration are list-priced (no local model was routed) and read as false, the
+-- type default. No explicit DEFAULT: the Kafka consumer table copies the column, and the
+-- Kafka engine rejects DEFAULT expressions.
 
-ALTER TABLE tokengate.llm_events ADD COLUMN IF NOT EXISTS cost_estimate Bool DEFAULT false AFTER price_version;
+ALTER TABLE tokengate.llm_events ADD COLUMN IF NOT EXISTS cost_estimate Bool AFTER price_version;
 
 -- The Kafka consumer table copies the event columns at creation and the view selects *,
 -- so both are recreated to carry the new column. The consumer group's offsets are kept by
