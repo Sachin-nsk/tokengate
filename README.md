@@ -2,7 +2,41 @@
 
 An LLM gateway that sits in front of every model call, measures what each feature costs, and cuts the bill without lowering answer quality.
 
-> Status: design phase. See [docs/PLAN.md](docs/PLAN.md) and [docs/PROGRESS.md](docs/PROGRESS.md).
+> Status: working end to end against a fake upstream. CI runs the whole stack on every push.
+> No paid API runs yet. See the [case study](docs/CASE-STUDY.md) for what is and is not
+> measured, and [docs/PROGRESS.md](docs/PROGRESS.md) for progress.
+
+## Results (fake upstream; mechanism, not Claude savings)
+
+| | |
+|---|---|
+| Gateway overhead p99 at 400 req/s (S1, target < 2 ms) | **0.89 ms** |
+| Cost vs counterfactual baseline, routes that passed their quality gate | **−80 %** |
+| Quality gate | promoted a learned route at 97 % win-or-tie, rolled back a route at 22 % |
+| Learned router (Haiku) | held-out AUC 0.95 on shadow-judge labels |
+
+Every number comes from CI run `47106101175`; the [case study](docs/CASE-STUDY.md) explains each one and its limits.
+
+## Quick start
+
+```sh
+cd deploy
+docker compose up -d --build            # gateway, fake upstream, Kafka, ClickHouse, Redis, Grafana, judge
+docker compose --profile demo run --rm traffic -n 500 --rate 20
+open http://localhost:3000               # Grafana: Overview, Features, Quality, Routing, Gateway health
+bash e2e/run.sh                          # the full scripted demo that CI runs
+```
+
+Point an app at it by changing the base URL:
+
+```python
+client = anthropic.Anthropic(
+    base_url="http://localhost:8080",
+    default_headers={"X-Tokengate-Key": "tg-dev-demo", "X-Tokengate-Feature": "ticket-classifier"},
+)
+```
+
+Policies live in `deploy/policies.yaml` (hot-reloaded); `deploy/examples/policies.optimised.yaml` turns the levers on. The admin API is described in [api/admin.openapi.yaml](api/admin.openapi.yaml).
 
 ## What it does
 
@@ -139,11 +173,10 @@ sequenceDiagram
 |---|---|
 | `gateway/` | Go gateway |
 | `ai/` | Python services |
-| `proto/` | gRPC contracts |
 | `api/` | OpenAPI spec for the admin API |
-| `deploy/` | Docker Compose, ClickHouse schema, Grafana dashboards, Prometheus rules, price and FX tables |
-| `load/` | k6 load tests |
-| `docs/` | Plan, progress, ADRs, runbook |
+| `deploy/` | Docker Compose, ClickHouse migrations, Grafana dashboards, policies, price and FX tables, end-to-end script |
+| `load/` | k6 load test and the S1 overhead check |
+| `docs/` | Plan, progress, ADRs, case study, development guide |
 
 ## Design decisions
 

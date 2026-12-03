@@ -19,15 +19,15 @@
 ## Week 3 — Metering pipeline
 - [x] Events → Kafka → ClickHouse (verified end to end with Compose)
 - [x] Cost and baseline cost, price table, FX table (ADR 0008)
-- [ ] Grafana Overview and Features dashboards (generated and provisioned; not yet viewed in Grafana — Docker down)
+- [x] Grafana Overview and Features dashboards (every panel query verified against ClickHouse in CI; not yet viewed in a browser)
 - [x] Traffic generator
-- [ ] Baseline run (needs Docker)
+- [x] Baseline run (CI e2e job)
 
 ## Week 4 — Caching
 - [x] Prompt-cache injector, cache-breaker detection
 - [x] Exact response cache with SSE replay
 - [x] Fail-open tests (Redis down, circuit breaker)
-- [ ] Chaos tests against the Compose stack (needs Docker)
+- [ ] Chaos tests against the Compose stack (stop Redis/Kafka mid-run)
 
 ## Week 5 — Policies and routing rules
 - [x] YAML policies with hot reload, capability-table validation
@@ -45,5 +45,5 @@
 - [x] Cascade with escalation, routing dashboard
 
 ## Week 8 — Proof
-- [ ] k6 load tests (S1)
-- [ ] Case study, README
+- [x] k6 load tests (S1: p99 overhead 0.89 ms at 400 req/s, CI)
+- [x] Case study, README
