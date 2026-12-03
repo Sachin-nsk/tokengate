@@ -41,7 +41,7 @@ wait_for gateway 180 curl -fsS localhost:8080/healthz
 wait_for "migrations and fx rates" 300 fx_loaded
 
 echo "== baseline: passthrough"
-"${COMPOSE[@]}" --profile demo run --rm traffic -n "$N_BASE" --rate "$RATE" --seed 1
+"${COMPOSE[@]}" --profile demo run --rm traffic -n "$N_BASE" --rate "$RATE" --seed 1 --max-errors 0
 sleep 8
 check "baseline events arrived" \
   "SELECT count() >= $N_BASE * 0.98 FROM tokengate.llm_events FINAL WHERE route_reason = 'passthrough'"
@@ -54,7 +54,7 @@ wait_for "policy reload" 30 reloaded
 T0=$(ch "SELECT now64(3)")
 
 echo "== optimised traffic"
-"${COMPOSE[@]}" --profile demo run --rm traffic -n "$N_OPT" --rate "$RATE" --seed 2
+"${COMPOSE[@]}" --profile demo run --rm traffic -n "$N_OPT" --rate "$RATE" --seed 2 --max-errors 0
 sleep 30   # events and verdicts flow through Kafka
 
 check "rules routes served the cheap models" \
@@ -98,6 +98,15 @@ echo "== router training"
 
 echo "== dashboard queries"
 (cd ../ai && uv run tokengate-ai dashboards-verify --host localhost)
+
+echo "== chaos: Redis and Kafka down (S4, fail open)"
+"${COMPOSE[@]}" stop redis kafka
+"${COMPOSE[@]}" --profile demo run --rm --no-deps traffic -n 200 --rate 40 --seed 3 --max-errors 0
+echo "ok: every request succeeded with Redis and Kafka down"
+curl -fsS localhost:8080/metrics | grep -q 'tokengate_dependency_failures_total{dependency="redis"' \
+  || { echo "FAIL: Redis failures were not counted"; exit 1; }
+echo "ok: Redis failures counted"
+"${COMPOSE[@]}" start redis kafka
 
 echo "== gateway metrics"
 curl -fsS localhost:8080/metrics | grep -E '^tokengate_(events_dropped_total|dependency_failures_total|prompt_cache_injections_total|shadow_samples_total)' || true

@@ -101,6 +101,9 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("--concurrency", type=int, default=64)
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--feature", action="append", choices=sorted(BUILDERS), help="repeatable")
+    p.add_argument(
+        "--max-errors", type=int, default=-1, help="exit 1 if more requests fail (-1: never)"
+    )
     a = p.parse_args(argv)
 
     client = anthropic.AsyncAnthropic(
@@ -116,3 +119,6 @@ def main(argv: list[str] | None = None) -> None:
     elapsed = time.perf_counter() - started
     print(stats.report())
     print(f"{len(calls)} requests in {elapsed:.1f}s ({len(calls) / elapsed:.1f} req/s)")
+    failed = sum(stats.errors.values())
+    if 0 <= a.max_errors < failed:
+        raise SystemExit(f"{failed} requests failed (allowed: {a.max_errors})")
