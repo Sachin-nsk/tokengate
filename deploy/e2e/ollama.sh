@@ -39,9 +39,8 @@ msg() { # msg <stream true|false>
 echo "== start stack with Ollama"
 "${COMPOSE[@]}" up -d --build gateway fake-upstream kafka kafka-init clickhouse clickhouse-migrate redis ollama ollama-pull
 wait_for gateway 180 curl -fsS localhost:8080/healthz
-"${COMPOSE[@]}" wait ollama-pull
-"${COMPOSE[@]}" exec -T ollama ollama list | grep -q "$MODEL" || { echo "FAIL: $MODEL not pulled"; exit 1; }
-echo "ok: $MODEL pulled"
+pulled() { "${COMPOSE[@]}" exec -T ollama ollama list | grep -q "$MODEL"; }
+wait_for "$MODEL pulled" 600 pulled
 
 echo "== route the ticket classifier to $MODEL"
 cp examples/policies.local.yaml policies.yaml
