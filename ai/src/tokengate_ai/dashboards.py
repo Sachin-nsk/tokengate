@@ -109,8 +109,9 @@ def timeseries(
         },
     }
     if unit == "percentunit":
-        # Ratios live in [0, 1]; without bounds an all-zero series gets a 0-10000 % axis.
-        defaults.update({"min": 0, "softMax": 1})
+        # Ratios live in [0, 1]. A soft max is ignored for an all-zero series, which then
+        # gets a 0-10000 % axis, so the bound is hard.
+        defaults.update({"min": 0, "max": 1})
     return {
         "type": "timeseries",
         "title": title,
@@ -142,7 +143,7 @@ def table(title: str, target: dict[str, Any], description: str = "") -> dict[str
                 # Comma-joined model lists would otherwise be cut off.
                 {
                     "matcher": {"id": "byName", "options": "served_models"},
-                    "properties": [{"id": "custom.minWidth", "value": 340}],
+                    "properties": [{"id": "custom.width", "value": 380}],
                 }
             ],
         },

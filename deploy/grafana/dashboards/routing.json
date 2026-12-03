@@ -137,8 +137,8 @@
             },
             "properties": [
               {
-                "id": "custom.minWidth",
-                "value": 340
+                "id": "custom.width",
+                "value": 380
               }
             ]
           }
@@ -186,8 +186,8 @@
               "mode": "none"
             }
           },
+          "max": 1,
           "min": 0,
-          "softMax": 1,
           "unit": "percentunit"
         },
         "overrides": []
@@ -243,8 +243,8 @@
               "mode": "none"
             }
           },
+          "max": 1,
           "min": 0,
-          "softMax": 1,
           "unit": "percentunit"
         },
         "overrides": []

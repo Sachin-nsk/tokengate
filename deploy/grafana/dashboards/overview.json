@@ -440,8 +440,8 @@
             },
             "properties": [
               {
-                "id": "custom.minWidth",
-                "value": 340
+                "id": "custom.width",
+                "value": 380
               }
             ]
           }
