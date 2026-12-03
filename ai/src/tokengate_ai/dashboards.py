@@ -593,10 +593,245 @@ def gateway_health() -> dict[str, Any]:
     return dashboard("tokengate-gateway", "Tokengate / Gateway health", b, [], "now-1h")
 
 
+QUALITY = "tokengate.quality_hourly"
+QWHERE = "$__timeFilter(hour)"
+
+
+def quality() -> dict[str, Any]:
+    b = Builder()
+    b.add(
+        text(
+            "**Shadow evaluation** (ADR 0006). A sample of routed requests is replayed on the "
+            "other side of the comparison and judged. *active*: the client got the optimised "
+            "answer and the judge compares it with the baseline model's. *candidate*: the route "
+            "is not serving yet; the client got the baseline answer and the judge checks what "
+            "the candidate would have said. A route is promoted at win-or-tie >= its gate "
+            "(default 95 %) over its minimum sample, and rolled back automatically below it."
+        ),
+        24,
+        3,
+    )
+    b.add(
+        stat(
+            "Win-or-tie (all routes)",
+            ch_target(
+                f"SELECT countIfMerge(win_or_tie) / countMerge(samples) FROM {QUALITY} WHERE {QWHERE}"
+            ),
+            unit="percentunit",
+            decimals=1,
+        ),
+        6,
+        4,
+    )
+    b.add(
+        stat(
+            "Judged samples",
+            ch_target(f"SELECT countMerge(samples) FROM {QUALITY} WHERE {QWHERE}"),
+            decimals=0,
+        ),
+        6,
+        4,
+    )
+    b.add(
+        stat(
+            "Judge errors",
+            ch_target(f"SELECT countIfMerge(errors) FROM {QUALITY} WHERE {QWHERE}"),
+            decimals=0,
+            description="Replays or judgements that failed; they count against the route.",
+        ),
+        6,
+        4,
+    )
+    b.add(
+        stat(
+            "Evaluation spend (USD)",
+            ch_target(
+                "SELECT sum(cost_usd) FROM tokengate.llm_events "
+                "WHERE $__timeFilter(event_time) AND route_reason = 'shadow'"
+            ),
+            decimals=4,
+            description="Replays and judge calls, metered by the gateway as route_reason=shadow.",
+        ),
+        6,
+        4,
+    )
+    b.add(
+        table(
+            "Routes: quality against the promotion gate",
+            ch_target(
+                f"""
+                SELECT feature, mode, candidate_model,
+                       countMerge(samples) AS samples,
+                       round(countIfMerge(win_or_tie) / countMerge(samples), 4) AS win_or_tie,
+                       countIfMerge(losses) AS losses, countIfMerge(errors) AS errors
+                FROM {QUALITY} WHERE {QWHERE}
+                GROUP BY feature, mode, candidate_model ORDER BY feature, mode, candidate_model
+                """
+            ),
+        ),
+        24,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Win-or-tie rate by feature",
+            [
+                ch_target(
+                    f"""
+                    SELECT $__timeInterval(hour) AS time, feature,
+                           countIfMerge(win_or_tie) / countMerge(samples) AS win_or_tie
+                    FROM {QUALITY} WHERE {QWHERE}
+                    GROUP BY time, feature ORDER BY time
+                    """,
+                    fmt="time_series",
+                )
+            ],
+            unit="percentunit",
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Verdicts per hour",
+            [
+                ch_target(
+                    """
+                    SELECT $__timeInterval(event_time) AS time, verdict, count() AS n
+                    FROM tokengate.shadow_scores FINAL WHERE $__timeFilter(event_time)
+                    GROUP BY time, verdict ORDER BY time
+                    """,
+                    fmt="time_series",
+                )
+            ],
+            stack=True,
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Shadow samples published",
+            [
+                prom_target(
+                    "sum by (feature) (rate(tokengate_shadow_samples_total[5m]))",
+                    "{{feature}} samples/s",
+                )
+            ],
+            unit="ops",
+        ),
+        24,
+        6,
+    )
+    return dashboard("tokengate-quality", "Tokengate / Quality", b, [], "now-24h")
+
+
+def routing() -> dict[str, Any]:
+    b = Builder()
+    where = f"$__timeFilter(event_time) AND {SERVED}"
+    b.add(
+        timeseries(
+            "Requests by route reason",
+            [
+                ch_target(
+                    f"""
+                    SELECT $__timeInterval(event_time) AS time, route_reason, count() AS requests
+                    FROM tokengate.llm_events WHERE {where}
+                    GROUP BY time, route_reason ORDER BY time
+                    """,
+                    fmt="time_series",
+                )
+            ],
+            stack=True,
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Served model mix",
+            [
+                ch_target(
+                    f"""
+                    SELECT $__timeInterval(event_time) AS time, served_model, count() AS requests
+                    FROM tokengate.llm_events WHERE {where}
+                    GROUP BY time, served_model ORDER BY time
+                    """,
+                    fmt="time_series",
+                )
+            ],
+            stack=True,
+        ),
+        12,
+        8,
+    )
+    b.add(
+        table(
+            "Routing by feature",
+            ch_target(
+                f"""
+                SELECT feature, requested_model, served_model, effort, route_reason,
+                       count() AS requests,
+                       round(avg(attempts), 3) AS avg_attempts,
+                       sum(cost_usd) AS cost_usd, sum(baseline_cost_usd) AS baseline_usd
+                FROM tokengate.llm_events FINAL WHERE {where}
+                GROUP BY feature, requested_model, served_model, effort, route_reason
+                ORDER BY feature, requests DESC
+                """
+            ),
+        ),
+        24,
+        9,
+    )
+    b.add(
+        timeseries(
+            "Escalation rate",
+            [
+                ch_target(
+                    f"""
+                    SELECT $__timeInterval(event_time) AS time, feature,
+                           countIf(route_reason = 'escalated') / count() AS rate
+                    FROM tokengate.llm_events WHERE {where}
+                    GROUP BY time, feature ORDER BY time
+                    """,
+                    fmt="time_series",
+                )
+            ],
+            unit="percentunit",
+            description="Cheap answers retried on a stronger model (max_tokens, refusal, invalid JSON).",
+        ),
+        12,
+        8,
+    )
+    b.add(
+        timeseries(
+            "Prompt-cache read share of input tokens",
+            [
+                ch_target(
+                    f"""
+                    SELECT $__timeInterval(event_time) AS time, feature,
+                           sum(cache_read_tokens)
+                             / nullIf(sum(input_tokens + cache_read_tokens + cache_write_tokens), 0) AS share
+                    FROM tokengate.llm_events WHERE {where}
+                    GROUP BY time, feature ORDER BY time
+                    """,
+                    fmt="time_series",
+                )
+            ],
+            unit="percentunit",
+        ),
+        12,
+        8,
+    )
+    return dashboard("tokengate-routing", "Tokengate / Routing", b, [], "now-6h")
+
+
 DASHBOARDS = {
     "overview.json": overview,
     "features.json": features,
     "gateway-health.json": gateway_health,
+    "quality.json": quality,
+    "routing.json": routing,
 }
 
 
