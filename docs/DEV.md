@@ -33,3 +33,23 @@ curl.exe -s http://localhost:8080/v1/messages -H "X-Tokengate-Key: tg-dev-demo" 
 ```
 
 With the official SDK, set `base_url="http://localhost:8080"` and pass the two `X-Tokengate-*` headers as default headers. The gateway forwards everything else untouched; with `ANTHROPIC_API_KEY` set on the gateway it replaces the client's key, otherwise the client's own key is forwarded.
+
+## Admin API (port 8081)
+
+Bearer token from `ADMIN_TOKEN` (`dev-admin-token` in Compose). Spec: `api/admin.openapi.yaml`.
+
+```sh
+curl -H 'Authorization: Bearer dev-admin-token' localhost:8081/admin/v1/routes
+curl -X PUT -H 'Authorization: Bearer dev-admin-token' -d '{"status":"rolled_back"}' localhost:8081/admin/v1/routes/summarizer
+```
+
+## Shadow judge, promotion, router training
+
+- `judge` (Compose service) consumes `tokengate.shadow_samples.v1`, replays through the gateway with the judge key, writes verdicts to `tokengate.shadow_scores.v1`. Limits in `deploy/judge.yaml` are demo values for the free fake upstream: lower them before pointing it at the real API.
+- `promote` applies each feature's gate (`policies.yaml`) to `quality_hourly` and sets route overrides via the admin API.
+- `docker compose --profile train run --rm router-train` writes `deploy/router/model.json`; the gateway hot-loads it.
+
+## End to end and load
+
+- `bash deploy/e2e/run.sh`: baseline, optimised traffic, promotion/rollback, router training, every dashboard query, and a chaos phase with Redis and Kafka stopped. CI runs it on every push.
+- `k6 run load/k6/gateway.js` then `python load/overhead.py http://localhost:8080/metrics --p99-max-ms 2` checks S1.

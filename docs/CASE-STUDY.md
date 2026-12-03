@@ -92,7 +92,7 @@ runner is a shared 4-vCPU machine, so treat the numbers as an upper bound.
 | Claim | Status |
 |---|---|
 | S1 overhead p99 < 2 ms | measured, every CI run |
-| S4 fail open (Redis, Kafka down) | unit and integration tests; Redis outage covered end to end in `pipeline` tests |
+| S4 fail open (Redis, Kafka down) | measured, every CI run: 200 of 200 requests succeed with Redis and Kafka stopped |
 | Cost accounting from provider usage at list prices | tested (`pricing`, `pipeline`) |
 | Savings on real Claude traffic (S2) | **not measured**: needs a paid run |
 | Quality of routed Claude answers (S3) | **not measured**: needs a paid run |

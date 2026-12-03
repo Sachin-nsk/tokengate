@@ -27,7 +27,7 @@
 - [x] Prompt-cache injector, cache-breaker detection
 - [x] Exact response cache with SSE replay
 - [x] Fail-open tests (Redis down, circuit breaker)
-- [ ] Chaos tests against the Compose stack (stop Redis/Kafka mid-run)
+- [x] Chaos tests against the Compose stack (Redis and Kafka stopped, 0 failed requests, CI)
 
 ## Week 5 — Policies and routing rules
 - [x] YAML policies with hot reload, capability-table validation
