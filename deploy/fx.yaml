@@ -1,0 +1,18 @@
+# FX rates: currency units per 1 USD (ADR 0008).
+# Append-only: a published (date, currency, revision) row is never edited. A correction is
+# a new row with a higher revision. Dates without a row use the latest earlier rate.
+#
+# These are pinned, illustrative rates for development, tests and the case study. They
+# are not a market data source; set currency.fx.source to `ecb` for daily published rates.
+version: "pinned-2026-11"
+source: pinned
+rates:
+  - {date: "2026-11-02", currency: INR, per_usd: "84.50", revision: 1}
+  - {date: "2026-11-02", currency: EUR, per_usd: "0.92",  revision: 1}
+  - {date: "2026-11-02", currency: GBP, per_usd: "0.79",  revision: 1}
+  - {date: "2026-11-16", currency: INR, per_usd: "84.80", revision: 1}
+  - {date: "2026-11-16", currency: EUR, per_usd: "0.93",  revision: 1}
+  - {date: "2026-11-16", currency: GBP, per_usd: "0.79",  revision: 1}
+  - {date: "2026-12-01", currency: INR, per_usd: "85.10", revision: 1}
+  - {date: "2026-12-01", currency: EUR, per_usd: "0.93",  revision: 1}
+  - {date: "2026-12-01", currency: GBP, per_usd: "0.80",  revision: 1}
