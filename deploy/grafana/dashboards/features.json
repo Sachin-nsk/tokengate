@@ -20,8 +20,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "fillOpacity": 15,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "normal"
             }
@@ -74,8 +75,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "fillOpacity": 0,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "none"
             }
@@ -128,8 +130,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "fillOpacity": 15,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "normal"
             }
@@ -182,8 +185,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "fillOpacity": 15,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "normal"
             }
@@ -236,8 +240,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "fillOpacity": 0,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "none"
             }
@@ -289,7 +294,20 @@
       "description": "Metadata only: prompts and completions are never stored.",
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "served_models"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 340
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,

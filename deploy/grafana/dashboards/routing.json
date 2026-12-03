@@ -20,6 +20,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 15,
             "lineWidth": 2,
             "stacking": {
@@ -74,6 +75,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 15,
             "lineWidth": 2,
             "stacking": {
@@ -127,7 +129,20 @@
       "description": "",
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "served_models"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 340
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 9,
@@ -164,12 +179,15 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
               "mode": "none"
             }
           },
+          "min": 0,
+          "softMax": 1,
           "unit": "percentunit"
         },
         "overrides": []
@@ -218,12 +236,15 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
               "mode": "none"
             }
           },
+          "min": 0,
+          "softMax": 1,
           "unit": "percentunit"
         },
         "overrides": []

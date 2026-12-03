@@ -323,8 +323,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "fillOpacity": 0,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "none"
             }
@@ -365,7 +366,7 @@
           "refId": "A"
         }
       ],
-      "title": "Actual vs baseline cost per hour (${currency})",
+      "title": "Actual vs baseline cost by hour (${currency})",
       "type": "timeseries"
     },
     {
@@ -377,8 +378,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "fillOpacity": 15,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "normal"
             }
@@ -430,7 +432,20 @@
       "description": "",
       "fieldConfig": {
         "defaults": {},
-        "overrides": []
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "served_models"
+            },
+            "properties": [
+              {
+                "id": "custom.minWidth",
+                "value": 340
+              }
+            ]
+          }
+        ]
       },
       "gridPos": {
         "h": 8,

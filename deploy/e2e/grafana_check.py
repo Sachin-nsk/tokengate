@@ -68,12 +68,12 @@ def main() -> int:
     with sync_playwright() as pw:
         browser = pw.chromium.launch()
         page = browser.new_page(
-            viewport={"width": 1600, "height": 4000},
+            viewport={"width": 1600, "height": 1800},
             extra_http_headers={"Authorization": AUTH},
         )
         for uid in sorted(want & found.keys()):
             page.goto(
-                f"{BASE}/d/{uid}?orgId=1&from=now-1h&to=now&kiosk",
+                f"{BASE}/d/{uid}?orgId=1&kiosk",
                 wait_until="networkidle",
             )
             page.wait_for_timeout(5000)  # panels render after their queries return

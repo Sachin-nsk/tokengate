@@ -20,6 +20,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 15,
             "lineWidth": 2,
             "stacking": {
@@ -72,6 +73,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
@@ -133,6 +135,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
@@ -185,6 +188,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
@@ -246,6 +250,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
@@ -298,6 +303,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
@@ -359,6 +365,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
@@ -420,6 +427,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {
@@ -472,6 +480,7 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
+            "drawStyle": "line",
             "fillOpacity": 0,
             "lineWidth": 2,
             "stacking": {

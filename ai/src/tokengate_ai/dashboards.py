@@ -93,23 +93,31 @@ def timeseries(
     stack: bool = False,
     description: str = "",
 ) -> dict[str, Any]:
+    # Rollup tables hold one row per hour: draw those as hourly bars, or a short time range
+    # shows a single dot. Raw-event and Prometheus series stay lines.
+    hourly = any(
+        "hour AS time" in t.get("rawSql", "") or "$__timeInterval(hour)" in t.get("rawSql", "")
+        for t in targets
+    )
+    defaults: dict[str, Any] = {
+        "unit": unit,
+        "custom": {
+            "drawStyle": "bars" if hourly else "line",
+            "fillOpacity": 70 if hourly else (15 if stack else 0),
+            "lineWidth": 1 if hourly else 2,
+            "stacking": {"mode": "normal" if stack else "none"},
+        },
+    }
+    if unit == "percentunit":
+        # Ratios live in [0, 1]; without bounds an all-zero series gets a 0-10000 % axis.
+        defaults.update({"min": 0, "softMax": 1})
     return {
         "type": "timeseries",
         "title": title,
         "description": description,
         "datasource": targets[0]["datasource"],
         "targets": targets,
-        "fieldConfig": {
-            "defaults": {
-                "unit": unit,
-                "custom": {
-                    "fillOpacity": 15 if stack else 0,
-                    "lineWidth": 2,
-                    "stacking": {"mode": "normal" if stack else "none"},
-                },
-            },
-            "overrides": [],
-        },
+        "fieldConfig": {"defaults": defaults, "overrides": []},
         "options": {
             "legend": {
                 "displayMode": "table",
@@ -128,7 +136,16 @@ def table(title: str, target: dict[str, Any], description: str = "") -> dict[str
         "description": description,
         "datasource": target["datasource"],
         "targets": [target],
-        "fieldConfig": {"defaults": {}, "overrides": []},
+        "fieldConfig": {
+            "defaults": {},
+            "overrides": [
+                # Comma-joined model lists would otherwise be cut off.
+                {
+                    "matcher": {"id": "byName", "options": "served_models"},
+                    "properties": [{"id": "custom.minWidth", "value": 340}],
+                }
+            ],
+        },
         "options": {"showHeader": True},
     }
 
@@ -260,7 +277,7 @@ def overview() -> dict[str, Any]:
 
     b.add(
         timeseries(
-            "Actual vs baseline cost per hour (${currency})",
+            "Actual vs baseline cost by hour (${currency})",
             [
                 ch_target(
                     f"SELECT hour AS time, sum(cost) AS actual, sum(baseline_cost) AS baseline "
