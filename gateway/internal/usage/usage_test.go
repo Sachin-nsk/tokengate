@@ -35,6 +35,21 @@ func TestSSEParser(t *testing.T) {
 	}
 }
 
+func TestSSEParserCollectsTextOnlyWhenAsked(t *testing.T) {
+	off := SSEParser{}
+	_, _ = off.Write([]byte(stream))
+	if off.Result().Text != "" {
+		t.Fatal("text collected without CollectText")
+	}
+	on := SSEParser{CollectText: true}
+	for i := range len(stream) { // byte by byte
+		_, _ = on.Write([]byte{stream[i]})
+	}
+	if got := on.Result().Text; got != "hello" {
+		t.Fatalf("text %q", got)
+	}
+}
+
 func TestSSEParserError(t *testing.T) {
 	var p SSEParser
 	_, _ = p.Write([]byte("event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"overloaded_error\",\"message\":\"x\"}}\n\n"))

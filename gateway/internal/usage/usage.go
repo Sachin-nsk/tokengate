@@ -112,7 +112,11 @@ const maxLine = 1 << 20
 // SSEParser observes a Messages API event stream. It implements io.Writer so the proxy
 // can tee upstream bytes into it while forwarding them unchanged to the client.
 type SSEParser struct {
+	// CollectText accumulates text deltas into Result.Text (used for shadow samples).
+	CollectText bool
+
 	res      Result
+	text     bytes.Buffer
 	event    string
 	line     []byte
 	skipping bool // current line is irrelevant or too long; discard until newline
@@ -160,6 +164,8 @@ func (p *SSEParser) wantLine(start []byte) bool {
 		switch p.event {
 		case "message_start", "message_delta", "error":
 			return true
+		case "content_block_delta":
+			return p.CollectText
 		}
 	}
 	return false
@@ -215,8 +221,22 @@ func (p *SSEParser) handleData(data []byte) {
 		if json.Unmarshal(data, &ev) == nil {
 			p.res.ErrorType = ev.Error.Type
 		}
+	case "content_block_delta":
+		var ev struct {
+			Delta struct {
+				Type string `json:"type"`
+				Text string `json:"text"`
+			} `json:"delta"`
+		}
+		if json.Unmarshal(data, &ev) == nil && ev.Delta.Type == "text_delta" {
+			p.text.WriteString(ev.Delta.Text)
+		}
 	}
 }
 
 // Result returns what has been observed so far.
-func (p *SSEParser) Result() Result { return p.res }
+func (p *SSEParser) Result() Result {
+	r := p.res
+	r.Text = p.text.String()
+	return r
+}

@@ -39,9 +39,9 @@ type Hooks interface {
 	Admit(ctx context.Context, x *Exchange) *Rejection
 	// Lookup returns a cached response for x, if the feature allows caching.
 	Lookup(ctx context.Context, x *Exchange) (*Cached, bool)
-	// Escalate inspects a buffered response and returns a stronger model to retry on,
-	// or "" to accept it.
-	Escalate(ctx context.Context, x *Exchange, status int, res usage.Result) string
+	// Escalate inspects a buffered response. To retry, it rewrites x.Out (for example to a
+	// stronger model) and returns true; returning false accepts the response.
+	Escalate(ctx context.Context, x *Exchange, status int, res usage.Result) bool
 	// Store offers a buffered response to the response cache.
 	Store(ctx context.Context, x *Exchange, resp *http.Response, raw []byte)
 	// StreamRecorder returns a recorder for a streamed response, or nil.
@@ -64,7 +64,7 @@ func (NopHooks) Admit(context.Context, *Exchange) *Rejection { return nil }
 func (NopHooks) Lookup(context.Context, *Exchange) (*Cached, bool) { return nil, false }
 
 // Escalate never retries.
-func (NopHooks) Escalate(context.Context, *Exchange, int, usage.Result) string { return "" }
+func (NopHooks) Escalate(context.Context, *Exchange, int, usage.Result) bool { return false }
 
 // Store does nothing.
 func (NopHooks) Store(context.Context, *Exchange, *http.Response, []byte) {}

@@ -1,0 +1,33 @@
+# Per-feature policies. Hot-reloaded by the gateway; an invalid file is rejected and the
+# last good set stays in force. Routes are validated against the model table in
+# config.yaml (ADR 0007).
+#
+# Version 1 is the baseline: every feature passes through unchanged, so the first demo
+# run measures cost with no optimisation. Later versions switch levers on one at a time.
+version: v1-baseline
+
+default:
+  route: {mode: passthrough}
+
+features:
+  ticket-classifier:
+    baseline_model: claude-opus-5-5
+    route: {mode: passthrough}
+    rate_limit: {requests_per_minute: 6000}
+
+  rag-qa:
+    baseline_model: claude-opus-5-5
+    route: {mode: passthrough}
+
+  support-chat:
+    baseline_model: claude-opus-5-5
+    route: {mode: passthrough}
+    budget: {amount: "4000", currency: INR, per: day}
+
+  summarizer:
+    baseline_model: claude-opus-5-5
+    route: {mode: passthrough}
+
+  code-review:
+    baseline_model: claude-opus-5-5
+    route: {mode: passthrough}

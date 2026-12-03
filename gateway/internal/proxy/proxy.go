@@ -101,7 +101,13 @@ type Exchange struct {
 	Req      *message.Request // as sent by the client
 	Out      *message.Request // as sent upstream; hooks may rewrite it
 	Event    *events.Event
-	// Overhead accumulates time spent in the gateway outside upstream calls.
+	// Result is the outcome of the final upstream attempt.
+	Result usage.Result
+	// CollectText asks the proxy to keep the streamed answer text in Result.Text.
+	CollectText bool
+	// Ext holds hook-private state for this request.
+	Ext any
+	// upstreamTime accumulates time spent waiting on upstreams; the rest is overhead.
 	upstreamTime time.Duration
 }
 
@@ -212,8 +218,7 @@ func (h *Handler) callUpstream(ctx context.Context, w http.ResponseWriter, r *ht
 			return
 		}
 		h.account(x, resp.StatusCode, res)
-		if next := h.o.Hooks.Escalate(ctx, x, resp.StatusCode, res); next != "" {
-			x.Out.SetModel(next)
+		if h.o.Hooks.Escalate(ctx, x, resp.StatusCode, res) {
 			x.Event.RouteReason = events.RouteEscalated
 			continue
 		}
@@ -317,6 +322,7 @@ func (h *Handler) readBody(resp *http.Response, x *Exchange) (usage.Result, []by
 
 // account adds one attempt's usage and outcome to the event.
 func (h *Handler) account(x *Exchange, status int, res usage.Result) {
+	x.Result = res
 	e := x.Event
 	e.HTTPStatus = status
 	e.StopReason, e.ErrorType = res.StopReason, res.ErrorType
@@ -354,7 +360,7 @@ func (h *Handler) relayStream(w http.ResponseWriter, resp *http.Response, x *Exc
 	w.WriteHeader(resp.StatusCode)
 	rc := http.NewResponseController(w)
 
-	var p usage.SSEParser
+	p := usage.SSEParser{CollectText: x.CollectText}
 	tee := h.o.Hooks.StreamRecorder(x, resp) // nil unless the response may be cached
 	buf := make([]byte, 32<<10)
 	clientGone := false
