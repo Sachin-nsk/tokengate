@@ -661,9 +661,9 @@ def quality() -> dict[str, Any]:
             ch_target(
                 f"""
                 SELECT feature, mode, candidate_model,
-                       countMerge(samples) AS samples,
-                       round(countIfMerge(win_or_tie) / countMerge(samples), 4) AS win_or_tie,
-                       countIfMerge(losses) AS losses, countIfMerge(errors) AS errors
+                       countMerge(samples) AS judged,
+                       round(countIfMerge(win_or_tie) / countMerge(samples), 4) AS win_or_tie_rate,
+                       countIfMerge(losses) AS lost, countIfMerge(errors) AS failed
                 FROM {QUALITY} WHERE {QWHERE}
                 GROUP BY feature, mode, candidate_model ORDER BY feature, mode, candidate_model
                 """
@@ -679,7 +679,7 @@ def quality() -> dict[str, Any]:
                 ch_target(
                     f"""
                     SELECT $__timeInterval(hour) AS time, feature,
-                           countIfMerge(win_or_tie) / countMerge(samples) AS win_or_tie
+                           countIfMerge(win_or_tie) / countMerge(samples) AS win_or_tie_rate
                     FROM {QUALITY} WHERE {QWHERE}
                     GROUP BY time, feature ORDER BY time
                     """,

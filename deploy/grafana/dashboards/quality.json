@@ -247,7 +247,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT feature, mode, candidate_model, countMerge(samples) AS samples, round(countIfMerge(win_or_tie) / countMerge(samples), 4) AS win_or_tie, countIfMerge(losses) AS losses, countIfMerge(errors) AS errors FROM tokengate.quality_hourly WHERE $__timeFilter(hour) GROUP BY feature, mode, candidate_model ORDER BY feature, mode, candidate_model",
+          "rawSql": "SELECT feature, mode, candidate_model, countMerge(samples) AS judged, round(countIfMerge(win_or_tie) / countMerge(samples), 4) AS win_or_tie_rate, countIfMerge(losses) AS lost, countIfMerge(errors) AS failed FROM tokengate.quality_hourly WHERE $__timeFilter(hour) GROUP BY feature, mode, candidate_model ORDER BY feature, mode, candidate_model",
           "refId": "A"
         }
       ],
@@ -301,7 +301,7 @@
           "editorType": "sql",
           "format": 0,
           "queryType": "timeseries",
-          "rawSql": "SELECT $__timeInterval(hour) AS time, feature, countIfMerge(win_or_tie) / countMerge(samples) AS win_or_tie FROM tokengate.quality_hourly WHERE $__timeFilter(hour) GROUP BY time, feature ORDER BY time",
+          "rawSql": "SELECT $__timeInterval(hour) AS time, feature, countIfMerge(win_or_tie) / countMerge(samples) AS win_or_tie_rate FROM tokengate.quality_hourly WHERE $__timeFilter(hour) GROUP BY time, feature ORDER BY time",
           "refId": "A"
         }
       ],

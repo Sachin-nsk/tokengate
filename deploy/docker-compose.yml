@@ -1,4 +1,4 @@
-﻿services:
+services:
   gateway:
     build: ../gateway
     environment:
@@ -65,6 +65,7 @@
   router-train:
     build: ../ai
     profiles: [train]
+    user: "0"  # writes model.json into the host's deploy/router directory
     command: ["router-train", "--host", "clickhouse", "--out", "/etc/tokengate/router/model.json"]
     volumes: ["./router:/etc/tokengate/router"]
     depends_on: { clickhouse-migrate: { condition: service_completed_successfully } }
