@@ -263,6 +263,11 @@ func (s *server) answer(req request) reply {
 	out := s.o.OutputTokens
 	if out == 0 {
 		out = 20 + int(d*280) + int(sum[5])%20
+		if req.MaxTokens >= 8 && req.MaxTokens <= 64 {
+			// A small budget means a short answer was asked for (a label, a yes/no):
+			// real models answer briefly instead of running into the limit.
+			out = 2 + int(sum[5])%5
+		}
 	}
 	stop := "end_turn"
 	if req.MaxTokens > 0 && out > req.MaxTokens {

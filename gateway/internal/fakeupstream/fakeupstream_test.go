@@ -88,6 +88,10 @@ func TestAutoUsageScalesWithInputAndRespectsMaxTokens(t *testing.T) {
 	if capped.Usage.Out != 3 || capped.StopReason != "max_tokens" {
 		t.Fatalf("capped %+v", capped)
 	}
+	label := decode(t, post(t, h, `{"model":"m","max_tokens":16,"messages":[{"role":"user","content":"label: refund"}]}`))
+	if label.Usage.Out > 6 || label.StopReason != "end_turn" {
+		t.Fatalf("a small budget should get a short, complete answer: %+v", label)
+	}
 }
 
 func TestPromptCacheSimulation(t *testing.T) {
