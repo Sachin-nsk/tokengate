@@ -477,7 +477,7 @@ func (p *Pipeline) publishSample(x *proxy.Exchange, smp *events.ShadowSample) {
 	if e.Status != events.StatusOK || e.ResponseCache == events.CacheHit || x.Result.Text == "" {
 		return
 	}
-	smp.ServedModel = x.Out.Model
+	smp.ServedModel, smp.ServedEffort = x.Out.Model, e.Effort
 	if smp.ServedModel == smp.ReplayModel && smp.ReplayEffort == "" {
 		return // nothing to compare, e.g. an escalation already landed on the baseline
 	}

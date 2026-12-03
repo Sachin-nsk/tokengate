@@ -38,6 +38,26 @@
     depends_on: { clickhouse-migrate: { condition: service_completed_successfully } }
     restart: on-failure
 
+  # Shadow judge: replays sampled requests through the gateway with the judge key and
+  # publishes verdicts. Against the fake upstream it costs nothing.
+  judge:
+    build: ../ai
+    command: ["judge", "--config", "/etc/tokengate/judge.yaml", "--gateway", "http://gateway:8080", "--key", "tg-dev-judge"]
+    volumes: ["./:/etc/tokengate:ro"]
+    depends_on:
+      kafka-init: { condition: service_completed_successfully }
+      gateway: { condition: service_started }
+    restart: unless-stopped
+
+  # Promotion controller: promotes or rolls back routes from shadow quality.
+  promote:
+    build: ../ai
+    command: ["promote", "--every", "60", "--admin", "http://gateway:8081", "--admin-token", "${TOKENGATE_ADMIN_TOKEN:-dev-admin-token}"]
+    depends_on:
+      clickhouse-migrate: { condition: service_completed_successfully }
+      gateway: { condition: service_started }
+    restart: unless-stopped
+
   # Demo traffic: docker compose --profile demo run --rm traffic -n 2000 --rate 20
   traffic:
     build: ../ai

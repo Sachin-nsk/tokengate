@@ -26,6 +26,7 @@ type ShadowSample struct {
 	ServedModel   string          `json:"served_model"`
 	ReplayModel   string          `json:"replay_model"`
 	ReplayEffort  string          `json:"replay_effort,omitempty"`
+	ServedEffort  string          `json:"served_effort,omitempty"`
 	Request       json.RawMessage `json:"request"`
 	Answer        string          `json:"answer"`
 	StopReason    string          `json:"stop_reason"`

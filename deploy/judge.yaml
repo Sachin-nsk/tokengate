@@ -1,0 +1,23 @@
+# Shadow judge configuration (ADR 0006). Scoring method per feature:
+#   exact - answers must match after whitespace/case normalisation (labels, IDs)
+#   json  - answers must be JSON objects agreeing on required_keys (extraction)
+#   llm   - pairwise LLM judgement with randomised positions (free text)
+# Identical answers are always a tie without a judge call.
+#
+# With the fake upstream every answer is a deterministic token, so exact matching is the
+# honest method for the demo. Switch free-text features to llm against the real API, and
+# only with an agreed budget: judge calls cost money.
+judge_model: claude-sonnet-5-5
+max_concurrency: 4
+max_per_minute: 120
+daily_budget_usd: "1.00"
+
+default:
+  method: exact
+
+features:
+  ticket-classifier: {method: exact}
+  rag-qa: {method: exact, criteria: "Answers must be grounded in the provided documents."}
+  support-chat: {method: exact}
+  summarizer: {method: exact}
+  code-review: {method: exact}

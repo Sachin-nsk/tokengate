@@ -36,6 +36,7 @@ const (
 	RequestIDHeader = "X-Tokengate-Request-Id"
 	ServedHeader    = "X-Tokengate-Served-Model"
 	CacheHeader     = "X-Tokengate-Cache"
+	CostHeader      = "X-Tokengate-Cost-Usd"
 	gatewayPrefix   = "X-Tokengate-"
 	defaultFeature  = "default"
 )
@@ -345,6 +346,7 @@ func (h *Handler) writeBuffered(w http.ResponseWriter, resp *http.Response, raw 
 	copyResponseHeaders(w.Header(), resp.Header)
 	w.Header().Set(ServedHeader, x.Out.Model)
 	w.Header().Set(CacheHeader, x.Event.ResponseCache)
+	w.Header().Set(CostHeader, x.Event.CostUSD.String()) // known only for buffered responses
 	w.Header().Del("Content-Length")
 	w.WriteHeader(resp.StatusCode)
 	_, _ = w.Write(raw)

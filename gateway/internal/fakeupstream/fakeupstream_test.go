@@ -135,6 +135,20 @@ func TestSimulatedQualityDependsOnModelAndDifficulty(t *testing.T) {
 	}
 }
 
+func TestAnswersIgnoreCacheMarkers(t *testing.T) {
+	h := Handler(Options{})
+	sys := strings.Repeat("policy text ", 400)
+	plain := `{"model":"claude-opus-5-5","max_tokens":500,"system":"` + sys + `","messages":[{"role":"user","content":"q"}]}`
+	marked := `{"model":"claude-opus-5-5","max_tokens":500,"system":[{"type":"text","text":"` + sys + `","cache_control":{"type":"ephemeral"}}],"messages":[{"role":"user","content":"q"}]}`
+	a, b := decode(t, post(t, h, plain)), decode(t, post(t, h, marked))
+	if a.Content[0].Text != b.Content[0].Text || a.Usage.Out != b.Usage.Out {
+		t.Fatal("a cache marker must not change the simulated answer")
+	}
+	if b.Usage.Write == 0 {
+		t.Fatal("the marked request should still write the cache")
+	}
+}
+
 func TestCountTokens(t *testing.T) {
 	rec := httptest.NewRecorder()
 	Handler(Options{}).ServeHTTP(rec, httptest.NewRequest(http.MethodPost, "/v1/messages/count_tokens", strings.NewReader(`{"model":"m","messages":[{"role":"user","content":"hello there"}]}`)))

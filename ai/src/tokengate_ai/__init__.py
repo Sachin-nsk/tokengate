@@ -12,6 +12,8 @@ COMMANDS: dict[str, str] = {
     "traffic": "tokengate_ai.traffic",
     "dashboards": "tokengate_ai.dashboards",
     "fx-load": "tokengate_ai.fx",
+    "judge": "tokengate_ai.judge",
+    "promote": "tokengate_ai.promote",
 }
 
 

@@ -129,6 +129,30 @@ func (s *server) genTime(out int) time.Duration {
 type block struct {
 	raw json.RawMessage
 	bp  string // "" or the cache_control ttl ("5m" or "1h") when this block is a breakpoint
+	// sem is the block's content without cache markers, in one canonical form, so that
+	// answers do not depend on how (or whether) a gateway marked the prompt for caching.
+	sem []byte
+}
+
+func newBlock(raw json.RawMessage) block {
+	return block{raw: raw, bp: breakpoint(raw), sem: semantic(raw)}
+}
+
+func semantic(raw json.RawMessage) []byte {
+	var s string
+	if json.Unmarshal(raw, &s) == nil {
+		raw, _ = json.Marshal(map[string]string{"type": "text", "text": s})
+	}
+	var obj map[string]any
+	if json.Unmarshal(raw, &obj) != nil {
+		return raw
+	}
+	delete(obj, "cache_control")
+	b, err := json.Marshal(obj) // sorted keys
+	if err != nil {
+		return raw
+	}
+	return b
 }
 
 func breakpoint(raw json.RawMessage) string {
@@ -149,16 +173,16 @@ func breakpoint(raw json.RawMessage) string {
 func flatten(req request) []block {
 	var out []block
 	for _, t := range req.Tools {
-		out = append(out, block{t, breakpoint(t)})
+		out = append(out, newBlock(t))
 	}
 	if len(req.System) > 0 && req.System[0] == '[' {
 		var sys []json.RawMessage
 		_ = json.Unmarshal(req.System, &sys)
 		for _, b := range sys {
-			out = append(out, block{b, breakpoint(b)})
+			out = append(out, newBlock(b))
 		}
 	} else if len(req.System) > 0 {
-		out = append(out, block{req.System, ""})
+		out = append(out, newBlock(req.System))
 	}
 	for _, m := range req.Messages {
 		var msg struct {
@@ -169,10 +193,10 @@ func flatten(req request) []block {
 			var parts []json.RawMessage
 			_ = json.Unmarshal(msg.Content, &parts)
 			for _, p := range parts {
-				out = append(out, block{p, breakpoint(p)})
+				out = append(out, newBlock(p))
 			}
 		} else {
-			out = append(out, block{m, ""})
+			out = append(out, block{raw: m, sem: m})
 		}
 	}
 	// Top-level automatic caching places the breakpoint on the last block.
@@ -190,7 +214,7 @@ func (s *server) answer(req request) reply {
 	total, prefixBytes, ttl := 0, 0, ""
 	for _, b := range blocks {
 		total += len(b.raw)
-		h.Write(b.raw)
+		h.Write(b.sem)
 		if b.bp != "" {
 			prefixBytes, ttl = total, b.bp
 		}
@@ -274,8 +298,8 @@ func difficulty(blocks []block, sum []byte) float64 {
 	var all bytes.Buffer
 	turns := 0
 	for _, b := range blocks {
-		all.Write(b.raw)
-		if bytes.Contains(b.raw, []byte(`"role"`)) || bytes.Contains(b.raw, []byte(`"type":"text"`)) {
+		all.Write(b.sem)
+		if bytes.Contains(b.sem, []byte(`"role"`)) || bytes.Contains(b.sem, []byte(`"type":"text"`)) {
 			turns++
 		}
 	}

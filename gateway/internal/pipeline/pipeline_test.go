@@ -273,6 +273,9 @@ func TestRulesRouteRewritesModelAndEffort(t *testing.T) {
 	if ev.CostUSD >= ev.BaselineUSD || ev.CostUSD == 0 {
 		t.Fatalf("cost %d baseline %d", ev.CostUSD, ev.BaselineUSD)
 	}
+	if got := resp.Header.Get(proxy.CostHeader); got != ev.CostUSD.String() {
+		t.Fatalf("cost header %q, event %s", got, ev.CostUSD)
+	}
 	if len(ev.RouterFeatures) == 0 || ev.RequestHash == "" || ev.PrefixHash == "" {
 		t.Fatal("router features and hashes must be recorded")
 	}
