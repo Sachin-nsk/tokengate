@@ -103,7 +103,8 @@ echo "== chaos: Redis and Kafka down (S4, fail open)"
 "${COMPOSE[@]}" stop redis kafka
 "${COMPOSE[@]}" --profile demo run --rm --no-deps traffic -n 200 --rate 40 --seed 3 --max-errors 0
 echo "ok: every request succeeded with Redis and Kafka down"
-curl -fsS localhost:8080/metrics | grep -q 'tokengate_dependency_failures_total{dependency="redis"' \
+metrics=$(curl -fsS localhost:8080/metrics)
+grep -q 'tokengate_dependency_failures_total{dependency="redis"' <<<"$metrics" \
   || { echo "FAIL: Redis failures were not counted"; exit 1; }
 echo "ok: Redis failures counted"
 "${COMPOSE[@]}" start redis kafka
