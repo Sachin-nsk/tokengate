@@ -20,8 +20,11 @@ import (
 	"github.com/sachin-nsk/tokengate/gateway/internal/fx"
 	"github.com/sachin-nsk/tokengate/gateway/internal/metrics"
 	"github.com/sachin-nsk/tokengate/gateway/internal/pipeline"
+	"github.com/sachin-nsk/tokengate/gateway/internal/policy"
 	"github.com/sachin-nsk/tokengate/gateway/internal/pricing"
 	"github.com/sachin-nsk/tokengate/gateway/internal/proxy"
+	"github.com/sachin-nsk/tokengate/gateway/internal/router"
+	"github.com/sachin-nsk/tokengate/gateway/internal/state"
 	"github.com/sachin-nsk/tokengate/gateway/internal/telemetry"
 )
 
@@ -80,7 +83,36 @@ func run(log *slog.Logger) error {
 	} else {
 		log.Warn("TOKENGATE_KAFKA_BROKERS not set: events are discarded")
 	}
-	pipe := pipeline.New(pipeline.Options{Prices: prices, Metrics: m, Log: log})
+	var policies *policy.Store
+	if cfg.PoliciesFile != "" {
+		policies, err = policy.NewStore(cfg.PoliciesFile, file.Models, rates, log, func(ok bool) {
+			result := "ok"
+			if !ok {
+				result = "error"
+			}
+			m.PolicyReloads.WithLabelValues(result).Inc()
+		})
+		if err != nil {
+			return err
+		}
+		go policies.Watch(ctx, 2*time.Second)
+	} else {
+		log.Warn("TOKENGATE_POLICIES_FILE not set: every feature is passthrough")
+	}
+	var redis *state.Store
+	if cfg.RedisAddr != "" {
+		redis = state.New(cfg.RedisAddr, cfg.RedisTimeout, m)
+		defer func() { _ = redis.Close() }()
+	} else {
+		log.Warn("TOKENGATE_REDIS_ADDR not set: no response cache, budgets or rate limits")
+	}
+	rtr := router.NewHolder(cfg.RouterModelFile, log)
+	if cfg.RouterModelFile != "" {
+		go rtr.Watch(ctx.Done(), 10*time.Second)
+	}
+	pipe := pipeline.New(pipeline.Options{
+		Prices: prices, Policies: policies, Models: file.Models, State: redis, Router: rtr, Metrics: m, Log: log,
+	})
 
 	upstreams := map[string]*proxy.Upstream{}
 	for _, u := range file.Upstreams {

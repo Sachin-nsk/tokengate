@@ -12,6 +12,8 @@
       TOKENGATE_FX_FILE: /etc/tokengate/fx.yaml
       TOKENGATE_POLICIES_FILE: /etc/tokengate/policies.yaml
       TOKENGATE_KAFKA_BROKERS: kafka:9092
+      TOKENGATE_REDIS_ADDR: redis:6379
+      TOKENGATE_ROUTER_MODEL_FILE: /etc/tokengate/router/model.json
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
     volumes: ["./:/etc/tokengate:ro"]
     ports: ["8080:8080"]

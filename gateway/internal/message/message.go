@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // Request is a parsed request body. Only top-level keys are decoded; nested values stay raw.
@@ -64,6 +65,16 @@ func (r *Request) SetModel(m string) {
 	}
 	r.Model = m
 	_ = r.Set("model", m) // a string always encodes
+}
+
+// Keys returns the top-level field names, sorted.
+func (r *Request) Keys() []string {
+	out := make([]string, 0, len(r.fields))
+	for k := range r.fields {
+		out = append(out, k)
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Modified reports whether the body differs from what the client sent.
