@@ -34,7 +34,7 @@ wait_for() { # wait_for "<description>" <seconds> <command...>
 }
 
 echo "== start stack"
-"${COMPOSE[@]}" up -d --build gateway fake-upstream kafka kafka-init clickhouse clickhouse-migrate fx-load redis judge promote
+"${COMPOSE[@]}" up -d --build gateway fake-upstream kafka kafka-init clickhouse clickhouse-migrate fx-load redis judge promote prometheus tempo
 fx_loaded() { [ "$(ch 'SELECT count() FROM tokengate.fx_rates')" -gt 0 ]; }
 reloaded() { curl -fsS -H 'Authorization: Bearer dev-admin-token' localhost:8081/admin/v1/policies | grep -q v2-optimised; }
 wait_for gateway 180 curl -fsS localhost:8080/healthz
