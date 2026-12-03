@@ -17,6 +17,10 @@ An LLM gateway that sits in front of every model call, measures what each featur
 
 Every number comes from CI run `47106101175`; the [case study](docs/CASE-STUDY.md) explains each one and its limits.
 
+![Overview dashboard after a CI end-to-end run (fake upstream, INR display)](docs/img/grafana-overview.png)
+
+CI renders every dashboard after the end-to-end run and fails on any panel error; more screenshots in [docs/img](docs/img).
+
 ## Quick start
 
 ```sh

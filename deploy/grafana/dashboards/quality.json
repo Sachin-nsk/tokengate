@@ -334,9 +334,9 @@
       "fieldConfig": {
         "defaults": {
           "custom": {
-            "drawStyle": "line",
-            "fillOpacity": 15,
-            "lineWidth": 2,
+            "drawStyle": "bars",
+            "fillOpacity": 70,
+            "lineWidth": 1,
             "stacking": {
               "mode": "normal"
             }
@@ -373,7 +373,7 @@
           "editorType": "sql",
           "format": 0,
           "queryType": "timeseries",
-          "rawSql": "SELECT $__timeInterval(event_time) AS time, verdict, count() AS n FROM tokengate.shadow_scores FINAL WHERE $__timeFilter(event_time) GROUP BY time, verdict ORDER BY time",
+          "rawSql": "SELECT toStartOfHour(event_time) AS time, verdict, count() AS n FROM tokengate.shadow_scores FINAL WHERE $__timeFilter(event_time) GROUP BY time, verdict ORDER BY time",
           "refId": "A"
         }
       ],

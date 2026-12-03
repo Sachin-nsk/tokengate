@@ -19,7 +19,7 @@
 ## Week 3 — Metering pipeline
 - [x] Events → Kafka → ClickHouse (verified end to end with Compose)
 - [x] Cost and baseline cost, price table, FX table (ADR 0008)
-- [x] Grafana Overview and Features dashboards (every panel query verified against ClickHouse in CI; not yet viewed in a browser)
+- [x] Grafana Overview and Features dashboards (every panel query verified in CI and every dashboard rendered in headless Chromium)
 - [x] Traffic generator
 - [x] Baseline run (CI e2e job)
 

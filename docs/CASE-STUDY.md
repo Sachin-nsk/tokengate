@@ -87,6 +87,19 @@ Redis enabled. The fake upstream added a 50 ms latency.
 S1 (p99 overhead < 2 ms) is met. No requests failed. CI runs this on every push. The
 runner is a shared 4-vCPU machine, so treat the numbers as an upper bound.
 
+## 5. Dashboards
+
+CI opens every provisioned dashboard in headless Chromium after the run, fails on any
+panel error, and keeps full-page screenshots as a build artifact. The ones in
+[`docs/img`](img) come from a later run of the same script, so their figures differ a
+little from the tables above.
+
+| Overview | Quality |
+|---|---|
+| ![Overview](img/grafana-overview.png) | ![Quality](img/grafana-quality.png) |
+| **Routing** | **Gateway health** |
+| ![Routing](img/grafana-routing.png) | ![Gateway health](img/grafana-gateway.png) |
+
 ## What is measured, and what is not
 
 | Claim | Status |

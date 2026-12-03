@@ -92,10 +92,11 @@ def timeseries(
     unit: str = "none",
     stack: bool = False,
     description: str = "",
+    bars: bool = False,
 ) -> dict[str, Any]:
     # Rollup tables hold one row per hour: draw those as hourly bars, or a short time range
     # shows a single dot. Raw-event and Prometheus series stay lines.
-    hourly = any(
+    hourly = bars or any(
         "hour AS time" in t.get("rawSql", "") or "$__timeInterval(hour)" in t.get("rawSql", "")
         for t in targets
     )
@@ -718,7 +719,7 @@ def quality() -> dict[str, Any]:
             [
                 ch_target(
                     """
-                    SELECT $__timeInterval(event_time) AS time, verdict, count() AS n
+                    SELECT toStartOfHour(event_time) AS time, verdict, count() AS n
                     FROM tokengate.shadow_scores FINAL WHERE $__timeFilter(event_time)
                     GROUP BY time, verdict ORDER BY time
                     """,
@@ -726,6 +727,7 @@ def quality() -> dict[str, Any]:
                 )
             ],
             stack=True,
+            bars=True,
         ),
         12,
         8,
