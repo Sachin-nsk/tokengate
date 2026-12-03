@@ -85,6 +85,17 @@ jobs:
       - run: uv sync --locked
         working-directory: ai
       - run: bash deploy/e2e/run.sh
+      - name: Grafana renders every dashboard without panel errors
+        run: |
+          docker compose -f deploy/docker-compose.yml up -d grafana
+          uv run --no-project --with playwright==1.65.3 playwright install --with-deps chromium
+          uv run --no-project --python 3.14 --with playwright==1.65.3 python deploy/e2e/grafana_check.py --out grafana-shots
+      - if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: grafana-screenshots
+          path: grafana-shots/
+          if-no-files-found: ignore
 
   images:
     runs-on: ubuntu-latest
