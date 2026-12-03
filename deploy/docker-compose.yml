@@ -2,8 +2,14 @@
   gateway:
     build: ../gateway
     environment:
-      TOKENGATE_UPSTREAM_URL: http://fake-upstream:9090
+      TOKENGATE_ENV: dev
+      TOKENGATE_UPSTREAM_URL: ${TOKENGATE_UPSTREAM_URL:-http://fake-upstream:9090}
+      TOKENGATE_OLLAMA_URL: ${TOKENGATE_OLLAMA_URL:-http://ollama:11434}
       TOKENGATE_DISPLAY_CURRENCY: ${TOKENGATE_DISPLAY_CURRENCY:-INR}
+      TOKENGATE_CONFIG_FILE: /etc/tokengate/config.yaml
+      TOKENGATE_KEYS_FILE: /etc/tokengate/keys.yaml
+      OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
+    volumes: ["./config.yaml:/etc/tokengate/config.yaml:ro", "./keys.yaml:/etc/tokengate/keys.yaml:ro"]
     ports: ["8080:8080"]
     depends_on: [fake-upstream]
 

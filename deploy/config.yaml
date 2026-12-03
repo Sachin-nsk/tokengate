@@ -1,0 +1,26 @@
+# Tokengate static configuration. ${NAME} is expanded from the environment.
+# Policies (hot reloaded) live in policies.yaml; prices in prices.yaml; FX rates in fx.yaml.
+
+upstreams:
+  # The first upstream is the default for models missing from the table below.
+  - name: anthropic
+    base_url: "${TOKENGATE_UPSTREAM_URL}"
+    api_key_env: ANTHROPIC_API_KEY   # unset: the client's own credentials are forwarded
+  - name: ollama                     # ADR 0007: Anthropic-compatible /v1/messages
+    base_url: "${TOKENGATE_OLLAMA_URL}"
+
+# Capability table (ADR 0007). Routes needing a capability a model lacks are rejected at
+# policy load time. min_cache_tokens: shorter prefixes are never cached by the provider.
+# tier orders models for escalation (higher = stronger and more expensive).
+models:
+  claude-haiku-5-5:  {upstream: anthropic, prompt_cache: true, effort: true, min_cache_tokens: 512, tier: 1}
+  claude-sonnet-5-5: {upstream: anthropic, prompt_cache: true, effort: true, min_cache_tokens: 512, tier: 2}
+  claude-opus-5-5:   {upstream: anthropic, prompt_cache: true, effort: true, min_cache_tokens: 512, tier: 3}
+  claude-fable-5-2:  {upstream: anthropic, prompt_cache: true, effort: true, min_cache_tokens: 512, tier: 4}
+  # Local models: no cache_control, no effort, approximate usage.
+  qwen2.5:0.5b:      {upstream: ollama, tier: 0}
+  llama3.2:1b:       {upstream: ollama, tier: 0}
+
+currency:
+  display: "${TOKENGATE_DISPLAY_CURRENCY}"
+  supported: [USD, INR, EUR, GBP]

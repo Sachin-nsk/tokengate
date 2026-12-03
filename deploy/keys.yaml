@@ -1,0 +1,10 @@
+# Tokengate API keys: only SHA-256 hashes are stored. Generate a hash with
+#   printf '%s' "$KEY" | sha256sum
+# The keys below are development-only and are published in docs/DEV.md:
+#   demo      -> tg-dev-demo       (traffic generator, examples)
+#   judge     -> tg-dev-judge      (shadow judge replays)
+#   loadtest  -> tg-dev-loadtest   (k6)
+keys:
+  - {id: demo,     tenant: acme,     sha256: d08eebfdfdda02ee6d90bbaab96b6dba41cd05e0552f89d9b6064ac5c1fd29be}
+  - {id: judge,    tenant: internal, sha256: ba39212c76b79de2ba751c6bc4dbc4c48662b7891f9e2e69c20ad9c8b53f3f97}
+  - {id: loadtest, tenant: loadtest, sha256: d31c65b93be3d5334d37b005206f34750ecfee6da621639ec12dc4e971c9f1aa}

@@ -12,9 +12,9 @@
 - [x] Fake upstream (Anthropic-compatible mock)
 
 ## Week 2 — Passthrough proxy
-- [ ] Non-streaming and SSE streaming passthrough
-- [ ] API keys (hashed), feature tagging
-- [ ] Usage extraction, Prometheus metrics, OTel traces, graceful shutdown
+- [x] Non-streaming and SSE streaming passthrough
+- [x] API keys (hashed), feature tagging
+- [x] Usage extraction, Prometheus metrics, OTel traces, graceful shutdown
 
 ## Week 3 — Metering pipeline
 - [ ] Events → Kafka → ClickHouse
