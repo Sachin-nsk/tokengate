@@ -79,9 +79,12 @@ type Event struct {
 	CostUSD       money.NanoUSD `json:"cost_usd"`
 	BaselineUSD   money.NanoUSD `json:"baseline_cost_usd"`
 	PriceVersion  string        `json:"price_version"`
-	PrefixHash    string        `json:"prompt_prefix_hash"`
-	RequestHash   string        `json:"request_hash"`
-	ShadowSampled bool          `json:"shadow_sampled"`
+	// CostEstimate is true when cost_usd includes a price marked as an estimate in the
+	// price table (local models, ADR 0007) rather than a provider list price.
+	CostEstimate  bool   `json:"cost_estimate"`
+	PrefixHash    string `json:"prompt_prefix_hash"`
+	RequestHash   string `json:"request_hash"`
+	ShadowSampled bool   `json:"shadow_sampled"`
 	// RouterFeatures are the numeric request features the learned router scores; they are
 	// logged so the router can be retrained from real traffic.
 	RouterFeatures []float64 `json:"router_features,omitempty"`

@@ -88,4 +88,18 @@ SELECT throwIf(
     'win-or-tie rate');
 SELECT throwIf((SELECT sumMerge(judge_cost_usd) FROM tokengate.quality_hourly) != toDecimal128(0.002, 9), 'judge cost');
 
+-- 5. cost_estimate (0005): parsed when present, false when an older event omits it, and the
+--    Kafka consumer table recreated by the migration carries the column.
+SELECT throwIf(countIf(cost_estimate) != 0, 'events without the field default to list prices')
+FROM tokengate.llm_events FINAL;
+INSERT INTO tokengate.llm_events SETTINGS input_format_skip_unknown_fields = 1 FORMAT JSONEachRow
+{"schema_version":1,"event_time":"2026-11-06 09:00:00.000","request_id":"4b6f3c1e-8d2a-4f7b-9c1d-2e3f4a5b6c7d","tenant":"acme","feature":"local-test","upstream":"ollama","served_model":"qwen2.5:0.5b","route_reason":"rules","response_cache":"miss","status":"ok","cost_usd":0,"baseline_cost_usd":0.5,"cost_estimate":true}
+
+SELECT throwIf((SELECT any(cost_estimate) FROM tokengate.llm_events WHERE feature = 'local-test') != true,
+    'cost_estimate parsed');
+SELECT throwIf((SELECT count() FROM system.columns WHERE database = 'tokengate'
+    AND table = 'llm_events_queue' AND name = 'cost_estimate') != 1, 'queue table has cost_estimate');
+SELECT throwIf((SELECT countIf(cost_estimate) FROM tokengate.events_in_currency(currency = 'USD', pinned_date = '1970-01-01')
+    WHERE feature = 'local-test') != 1, 'events_in_currency exposes cost_estimate');
+
 SELECT 'schema tests passed';

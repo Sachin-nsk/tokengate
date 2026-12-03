@@ -65,10 +65,12 @@ check "local requests are metered on the ollama upstream" \
   "SELECT countIf(upstream = 'ollama' AND served_model = '$MODEL') > 0 FROM tokengate.llm_events FINAL"
 check "local requests cost nothing at the default estimate, against a real baseline" \
   "SELECT sumIf(cost_usd, upstream = 'ollama') = 0 AND minIf(baseline_cost_usd, upstream = 'ollama') > 0 FROM tokengate.llm_events FINAL"
+check "local costs are flagged as estimates, cache hits are not" \
+  "SELECT countIf(upstream = 'ollama' AND NOT cost_estimate) = 0 AND countIf(response_cache = 'hit' AND cost_estimate) = 0 FROM tokengate.llm_events FINAL"
 check "local usage was recorded" \
   "SELECT sumIf(input_tokens, upstream = 'ollama') > 0 AND sumIf(output_tokens, upstream = 'ollama') > 0 FROM tokengate.llm_events FINAL"
 
 echo "== local route summary"
-ch "SELECT served_model, upstream, route_reason, response_cache, count() n, round(avg(total_ms)) avg_ms, sum(cost_usd) cost, sum(baseline_cost_usd) baseline FROM tokengate.llm_events FINAL WHERE feature = 'ticket-classifier' GROUP BY ALL ORDER BY n DESC FORMAT PrettyCompact"
+ch "SELECT served_model, upstream, route_reason, response_cache, cost_estimate, count() n, round(avg(total_ms)) avg_ms, sum(cost_usd) cost, sum(baseline_cost_usd) baseline FROM tokengate.llm_events FINAL WHERE feature = 'ticket-classifier' GROUP BY ALL ORDER BY n DESC FORMAT PrettyCompact"
 
 echo "OLLAMA SMOKE PASSED"

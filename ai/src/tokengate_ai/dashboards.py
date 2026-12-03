@@ -346,7 +346,9 @@ def overview() -> dict[str, Any]:
             ),
             unit="percentunit",
             decimals=1,
-            description="Requests served by Ollama. Their cost is an estimate (ADR 0007).",
+            description="Requests served by Ollama. Their cost comes from an estimated price in "
+            "prices.yaml (0 by default), not a provider bill; each event records this as "
+            "cost_estimate (ADR 0007).",
         ),
         8,
         4,
@@ -453,7 +455,8 @@ def features() -> dict[str, Any]:
             "Recent requests",
             ch_target(
                 "SELECT event_time, request_id, served_model, effort, route_reason, response_cache, "
-                "input_tokens, cache_read_tokens, output_tokens, round(cost, 6) AS cost, status, stop_reason "
+                "input_tokens, cache_read_tokens, output_tokens, round(cost, 6) AS cost, "
+                "if(cost_estimate, 'estimate', 'list price') AS priced_at, status, stop_reason "
                 f"FROM {EVENTS} WHERE $__timeFilter(event_time) AND feature = '${{feature}}' "
                 "ORDER BY event_time DESC LIMIT 100"
             ),

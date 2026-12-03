@@ -37,6 +37,42 @@ func TestCostAndBaseline(t *testing.T) {
 	}
 }
 
+func TestCostEstimateFlag(t *testing.T) {
+	tb, err := pricing.New(pricing.File{Version: "v-test", Models: map[string]pricing.Entry{
+		"opus":  {Rates: pricing.Rates{Input: "4", Output: "20"}},
+		"haiku": {Rates: pricing.Rates{Input: "0.10", Output: "0.50"}},
+		"local": {Estimate: true, Rates: pricing.Rates{Input: "0", Output: "0"}},
+	}}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := New(Options{Prices: tb, Metrics: metrics.New(), Log: slog.New(slog.DiscardHandler)})
+	u := usage.Usage{InputTokens: 100, OutputTokens: 10}
+
+	listed := &proxy.Exchange{Event: &events.Event{Baseline: "opus"}}
+	p.Cost(listed, "haiku", u)
+	if listed.Event.CostEstimate {
+		t.Fatal("a list price is not an estimate")
+	}
+
+	local := &proxy.Exchange{Event: &events.Event{Baseline: "opus"}}
+	p.Cost(local, "local", u)
+	if !local.Event.CostEstimate || local.Event.CostUSD != 0 || local.Event.BaselineUSD == 0 {
+		t.Fatalf("local event %+v", local.Event)
+	}
+	// Escalated from local to a listed model: the total still contains an estimate.
+	p.Cost(local, "haiku", u)
+	if !local.Event.CostEstimate {
+		t.Fatal("escalation must not clear the estimate flag")
+	}
+
+	unknown := &proxy.Exchange{Event: &events.Event{Baseline: "opus"}}
+	p.Cost(unknown, "mystery", u)
+	if unknown.Event.CostEstimate {
+		t.Fatal("an unpriced model is counted as a failure, not an estimate")
+	}
+}
+
 func TestUnknownModelCostsZeroAndBaselineFallsBack(t *testing.T) {
 	p := New(Options{Prices: testPrices(t), Metrics: metrics.New(), Log: slog.New(slog.DiscardHandler)})
 	x := &proxy.Exchange{Event: &events.Event{Baseline: "mystery"}}

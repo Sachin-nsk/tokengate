@@ -329,7 +329,7 @@
           "editorType": "sql",
           "format": 1,
           "queryType": "table",
-          "rawSql": "SELECT event_time, request_id, served_model, effort, route_reason, response_cache, input_tokens, cache_read_tokens, output_tokens, round(cost, 6) AS cost, status, stop_reason FROM tokengate.events_in_currency(currency = '${currency}', pinned_date = if('${fx_mode}' = 'pinned', toDate($__toTime), toDate('1970-01-01'))) WHERE $__timeFilter(event_time) AND feature = '${feature}' ORDER BY event_time DESC LIMIT 100",
+          "rawSql": "SELECT event_time, request_id, served_model, effort, route_reason, response_cache, input_tokens, cache_read_tokens, output_tokens, round(cost, 6) AS cost, if(cost_estimate, 'estimate', 'list price') AS priced_at, status, stop_reason FROM tokengate.events_in_currency(currency = '${currency}', pinned_date = if('${fx_mode}' = 'pinned', toDate($__toTime), toDate('1970-01-01'))) WHERE $__timeFilter(event_time) AND feature = '${feature}' ORDER BY event_time DESC LIMIT 100",
           "refId": "A"
         }
       ],

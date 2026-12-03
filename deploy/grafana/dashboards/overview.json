@@ -526,7 +526,7 @@
         "type": "grafana-clickhouse-datasource",
         "uid": "clickhouse"
       },
-      "description": "Requests served by Ollama. Their cost is an estimate (ADR 0007).",
+      "description": "Requests served by Ollama. Their cost comes from an estimated price in prices.yaml (0 by default), not a provider bill; each event records this as cost_estimate (ADR 0007).",
       "fieldConfig": {
         "defaults": {
           "decimals": 1,

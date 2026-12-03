@@ -441,6 +441,8 @@ func (p *Pipeline) Cost(x *proxy.Exchange, model string, u usage.Usage) {
 		p.log.Warn("no price for model; cost recorded as 0", "model", model, "request_id", e.RequestID)
 	}
 	e.CostUSD += cost
+	// Any estimated attempt (e.g. local before an escalation) makes the total an estimate.
+	e.CostEstimate = e.CostEstimate || (ok && t.Estimate(model))
 	if base, ok := t.Baseline(e.Baseline, u); ok {
 		e.BaselineUSD = base
 	} else {

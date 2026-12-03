@@ -88,6 +88,7 @@ S2 and S3 need paid API runs, which are not planned (see `OPEN-QUESTIONS.md`). T
 | `status`, `stop_reason`, `error_type` | LowCardinality(String) | |
 | `cost_usd`, `baseline_cost_usd` | Decimal(18,9) | |
 | `price_version` | LowCardinality(String) | |
+| `cost_estimate` | Bool | cost includes an estimated (local-model) price, ADR 0007; migration 0005 |
 | `prompt_prefix_hash`, `request_hash` | FixedString(32) | no raw text |
 | `shadow_sampled` | Bool | |
 
