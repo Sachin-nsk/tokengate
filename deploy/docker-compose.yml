@@ -25,9 +25,11 @@
     entrypoint: ["sh", "-c"]
     command:
       - |
-        for t in tokengate.llm_events.v1 tokengate.shadow_samples.v1 tokengate.shadow_scores.v1; do
+        for t in tokengate.llm_events.v1 tokengate.shadow_scores.v1; do
           /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $$t --partitions 3 --replication-factor 1
         done
+        # Samples carry prompt and answer text (ADR 0009): keep them one day at most.
+        /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic tokengate.shadow_samples.v1 --partitions 3 --replication-factor 1 --config retention.ms=86400000
     depends_on: { kafka: { condition: service_healthy } }
     restart: on-failure
 

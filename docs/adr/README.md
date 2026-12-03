@@ -10,5 +10,6 @@
 | [0006](0006-counterfactual-baseline-and-shadow-eval.md) | Counterfactual baseline cost and shadow evaluation | Accepted |
 | [0007](0007-local-models-via-ollama.md) | Local models via Ollama as an upstream | Accepted |
 | [0008](0008-currency-configuration.md) | Currency: store USD, convert by configuration | Accepted |
+| [0009](0009-shadow-sampling-and-route-promotion.md) | Shadow sampling and route promotion mechanics | Accepted |
 
 Format: Context / Decision / Alternatives / Consequences. A changed decision gets a new ADR that supersedes the old one.

@@ -33,16 +33,16 @@
 - [x] YAML policies with hot reload, capability-table validation
 - [x] Rules router + effort, escalation on max_tokens / refusal / invalid JSON
 - [x] Budgets, rate limits
-- [ ] Admin API
+- [x] Admin API (api/admin.openapi.yaml)
 
 ## Week 6 — Quality
-- [ ] Shadow judge
-- [ ] Quality dashboard, automatic promote / rollback
+- [x] Shadow sampling (gateway) and judge (Python), ADR 0009
+- [x] Quality dashboard, automatic promote / rollback (controller + Redis overrides)
 
 ## Week 7 — Learned routing
 - [x] Router serving in Go (feature extraction, logistic regression, hot reload)
-- [ ] Router training (Python)
-- [ ] Cascade with escalation, routing dashboard
+- [x] Router training (Python), candidate exploration
+- [x] Cascade with escalation, routing dashboard
 
 ## Week 8 — Proof
 - [ ] k6 load tests (S1)
