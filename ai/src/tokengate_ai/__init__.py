@@ -11,6 +11,7 @@ __version__ = "0.1.0"
 COMMANDS: dict[str, str] = {
     "traffic": "tokengate_ai.traffic",
     "dashboards": "tokengate_ai.dashboards",
+    "dashboards-verify": "tokengate_ai.dashcheck",
     "fx-load": "tokengate_ai.fx",
     "judge": "tokengate_ai.judge",
     "promote": "tokengate_ai.promote",

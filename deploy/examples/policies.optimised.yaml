@@ -1,0 +1,64 @@
+# Optimised policies for the demo workload, used after the passthrough baseline run
+# (copy over deploy/policies.yaml; the gateway reloads it within 2 s).
+#
+# Each feature turns on the levers that fit its traffic. Quality is never assumed:
+# routed features are shadow-sampled, and the promotion controller promotes candidate
+# routes or rolls back active ones by their win-or-tie rate (ADR 0006, ADR 0009).
+version: v2-optimised
+
+default:
+  route: {mode: passthrough}
+
+features:
+  # Short labels, heavy repetition: cheap model, low effort, exact response cache.
+  ticket-classifier:
+    baseline_model: claude-opus-5-5
+    route:
+      mode: rules
+      model: claude-haiku-5-5
+      effort: low
+      gate: {min_samples: 40, min_win_or_tie: 0.9, auto_rollback: true}
+    response_cache: {enabled: true, ttl: 24h}
+    prompt_cache: auto
+    shadow_sample_rate: 0.25
+    escalation: {on: [max_tokens, refusal]}
+    rate_limit: {requests_per_minute: 6000}
+
+  # Long shared document context: prompt caching is the main lever.
+  rag-qa:
+    baseline_model: claude-opus-5-5
+    route:
+      mode: rules
+      model: claude-sonnet-5-5
+      gate: {min_samples: 40, min_win_or_tie: 0.9, auto_rollback: true}
+    prompt_cache: auto
+    shadow_sample_rate: 0.25
+
+  # Mixed difficulty: learned router, evaluated as a candidate before it serves.
+  support-chat:
+    baseline_model: claude-opus-5-5
+    route:
+      mode: learned
+      candidates: [claude-haiku-5-5, claude-sonnet-5-5, claude-opus-5-5]
+      status: candidate
+      threshold: 0.9
+      gate: {min_samples: 40, min_win_or_tie: 0.9, auto_promote: true, auto_rollback: true}
+    prompt_cache: auto
+    shadow_sample_rate: 0.5
+    budget: {amount: "4000", currency: INR, per: day}
+
+  # A deliberately aggressive route: the gate should roll it back if quality drops.
+  summarizer:
+    baseline_model: claude-opus-5-5
+    route:
+      mode: rules
+      model: claude-haiku-5-5
+      effort: low
+      gate: {min_samples: 40, min_win_or_tie: 0.9, auto_rollback: true}
+    shadow_sample_rate: 0.5
+
+  # Hard requests stay on the top model; only prompt caching applies.
+  code-review:
+    baseline_model: claude-opus-5-5
+    route: {mode: passthrough}
+    prompt_cache: auto

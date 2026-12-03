@@ -186,6 +186,19 @@ func TestRepositoryPoliciesAreValid(t *testing.T) {
 	if _, err := Parse(b, cfg.Models, fxt, now); err != nil {
 		t.Fatal(err)
 	}
+	examples, _ := filepath.Glob(filepath.Join(deploy, "examples", "policies*.yaml"))
+	if len(examples) == 0 {
+		t.Fatal("no example policies found")
+	}
+	for _, p := range examples {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Parse(b, cfg.Models, fxt, now); err != nil {
+			t.Errorf("%s: %v", filepath.Base(p), err)
+		}
+	}
 }
 
 func waitFor(t *testing.T, cond func() bool) {
