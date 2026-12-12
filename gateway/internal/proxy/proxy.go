@@ -470,7 +470,8 @@ func (h *Handler) finish(x *Exchange, span trace.Span) {
 		feature = h.o.Hooks.FeatureLabel(e.Feature)
 	}
 	m := h.o.Metrics
-	m.Requests.WithLabelValues(feature, e.Served, e.Status, e.RouteReason, e.ResponseCache).Inc()
+	model := h.o.Hooks.ModelLabel(e.Served)
+	m.Requests.WithLabelValues(feature, model, e.Status, e.RouteReason, e.ResponseCache).Inc()
 	m.Duration.WithLabelValues(feature).Observe(total.Seconds())
 	if e.Status != events.StatusClientError {
 		m.Overhead.Observe(overhead.Seconds())
@@ -479,11 +480,11 @@ func (h *Handler) finish(x *Exchange, span trace.Span) {
 		m.TTFT.WithLabelValues(feature).Observe(e.TTFTMs / 1000)
 	}
 	if e.Served != "" {
-		m.Tokens.WithLabelValues(feature, e.Served, "input").Add(float64(e.InputTokens))
-		m.Tokens.WithLabelValues(feature, e.Served, "output").Add(float64(e.OutputTokens))
-		m.Tokens.WithLabelValues(feature, e.Served, "cache_read").Add(float64(e.CacheRead))
-		m.Tokens.WithLabelValues(feature, e.Served, "cache_write").Add(float64(e.CacheWrite))
-		m.CostUSD.WithLabelValues(feature, e.Served).Add(float64(e.CostUSD) / 1e9)
+		m.Tokens.WithLabelValues(feature, model, "input").Add(float64(e.InputTokens))
+		m.Tokens.WithLabelValues(feature, model, "output").Add(float64(e.OutputTokens))
+		m.Tokens.WithLabelValues(feature, model, "cache_read").Add(float64(e.CacheRead))
+		m.Tokens.WithLabelValues(feature, model, "cache_write").Add(float64(e.CacheWrite))
+		m.CostUSD.WithLabelValues(feature, model).Add(float64(e.CostUSD) / 1e9)
 		m.BaselineUSD.WithLabelValues(feature).Add(float64(e.BaselineUSD) / 1e9)
 	}
 

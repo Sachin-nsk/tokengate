@@ -52,6 +52,8 @@ type Hooks interface {
 	Finish(x *Exchange)
 	// FeatureLabel maps a feature to a bounded metric label value.
 	FeatureLabel(feature string) string
+	// ModelLabel maps a model name to a bounded metric label value.
+	ModelLabel(model string) string
 }
 
 // NopHooks is plain passthrough: no policy, no cache, no costing.
@@ -80,3 +82,6 @@ func (NopHooks) Finish(*Exchange) {}
 
 // FeatureLabel returns the feature unchanged.
 func (NopHooks) FeatureLabel(f string) string { return f }
+
+// ModelLabel returns the model unchanged.
+func (NopHooks) ModelLabel(m string) string { return m }

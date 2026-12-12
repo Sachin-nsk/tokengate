@@ -50,6 +50,10 @@ features:
     baseline_model: opus
     route: {mode: rules, model: haiku}
     escalation: {on: [invalid_json, max_tokens], required_keys: [label]}
+  tiered:
+    baseline_model: opus
+    route: {mode: rules, model: haiku, effort: low}
+    escalation: {on: [max_tokens]}
   cached-prompt:
     prompt_cache: auto
   sampled:

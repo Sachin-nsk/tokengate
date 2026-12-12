@@ -175,8 +175,10 @@ func (p *Pipeline) Admit(ctx context.Context, x *proxy.Exchange) *proxy.Rejectio
 	}
 	if x.Header.Get(ShadowHeader) != "" && x.Identity.KeyID == p.judgeKey {
 		// A judge replay: forwarded as asked, with no limits, cache or routing. Its cost is
-		// reported separately as route_reason=shadow.
+		// reported separately as route_reason=shadow. The policy is dropped from the request
+		// state so that Escalate cannot swap a candidate's answer for the baseline's.
 		e.RouteReason = events.RouteShadow
+		s.pol = nil
 		return nil
 	}
 	now := p.now().UTC()
@@ -211,8 +213,12 @@ func (p *Pipeline) Admit(ctx context.Context, x *proxy.Exchange) *proxy.Rejectio
 		}
 	}
 	e.PrefixHash = promptcache.PrefixHash(x.Out)
-	if prev, loaded := p.lastPrefix.Swap(x.Feature, e.PrefixHash); loaded && prev != e.PrefixHash {
-		p.m.PrefixChanges.WithLabelValues(p.FeatureLabel(x.Feature)).Inc()
+	// Only configured features are tracked: clients choose feature names, and one map entry
+	// per made-up name would grow without bound.
+	if label := p.FeatureLabel(x.Feature); p.policies != nil && label != "other" {
+		if prev, loaded := p.lastPrefix.Swap(label, e.PrefixHash); loaded && prev != e.PrefixHash {
+			p.m.PrefixChanges.WithLabelValues(label).Inc()
+		}
 	}
 
 	// The exact-match key covers the whole client request plus who asked, so tenants and
@@ -393,10 +399,25 @@ func (p *Pipeline) Escalate(_ context.Context, x *proxy.Exchange, status int, re
 	if target == "" || target == x.Out.Model {
 		return false
 	}
-	p.m.Escalations.WithLabelValues(p.FeatureLabel(x.Feature), x.Out.Model, reason).Inc()
+	p.m.Escalations.WithLabelValues(p.FeatureLabel(x.Feature), p.ModelLabel(x.Out.Model), reason).Inc()
 	s.escalated = true
 	x.Out.SetModel(target)
+	if x.Event.Effort != "" {
+		// The route lowered the effort for the cheap model. The stronger model gets the
+		// client's own output_config back, or the escalation would answer at low effort.
+		restoreOutputConfig(x.Out, x.Req)
+		x.Event.Effort = ""
+	}
 	return true
+}
+
+// restoreOutputConfig gives out the output_config the client sent, or none if it sent none.
+func restoreOutputConfig(out, orig *message.Request) {
+	if raw := orig.Raw("output_config"); len(raw) > 0 {
+		out.SetRaw("output_config", raw)
+		return
+	}
+	out.Delete("output_config")
 }
 
 // validJSON reports whether text is a JSON object holding the required keys. Answers
@@ -511,10 +532,20 @@ func (p *Pipeline) Finish(x *proxy.Exchange) {
 	}
 }
 
-// FeatureLabel bounds metric cardinality to configured features.
+// FeatureLabel bounds metric cardinality to configured features. Without a policy file no
+// feature is configured, so everything but "default" is reported as "other".
 func (p *Pipeline) FeatureLabel(f string) string {
-	if p.policies == nil || f == "default" || p.policies.Current().Known(f) {
+	if f == "default" || (p.policies != nil && p.policies.Current().Known(f)) {
 		return f
+	}
+	return "other"
+}
+
+// ModelLabel bounds metric cardinality to models in the capability table: clients choose
+// the model name, and the upstream may happily answer or reject any string.
+func (p *Pipeline) ModelLabel(model string) string {
+	if _, ok := p.models[model]; ok {
+		return model
 	}
 	return "other"
 }

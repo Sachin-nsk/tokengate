@@ -58,6 +58,15 @@ func (r *Request) SetRaw(key string, raw json.RawMessage) {
 	r.dirty = true
 }
 
+// Delete removes a top-level field, if present.
+func (r *Request) Delete(key string) {
+	if _, ok := r.fields[key]; !ok {
+		return
+	}
+	delete(r.fields, key)
+	r.dirty = true
+}
+
 // SetModel changes the model the request will be sent to.
 func (r *Request) SetModel(m string) {
 	if m == r.Model {
