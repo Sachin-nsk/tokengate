@@ -91,6 +91,20 @@ func (f *File) validate() error {
 	return nil
 }
 
+// MissingKeys returns the upstreams that name an api_key_env whose variable is empty or
+// unset. Such an upstream forwards the client's own credentials, which is intended when
+// the clients hold the provider keys but is a silent downgrade after a typo or a missing
+// secret, so the gateway reports it at startup.
+func (f *File) MissingKeys(getenv func(string) string) []Upstream {
+	var out []Upstream
+	for _, u := range f.Upstreams {
+		if u.APIKeyEnv != "" && getenv(u.APIKeyEnv) == "" {
+			out = append(out, u)
+		}
+	}
+	return out
+}
+
 // DefaultUpstream is the upstream used for models missing from the capability table.
 func (f *File) DefaultUpstream() string { return f.Upstreams[0].Name }
 

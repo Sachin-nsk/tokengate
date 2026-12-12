@@ -68,7 +68,7 @@ jobs:
       - name: k6
         run: k6 run -e RATE=400 -e DURATION=60s --summary-trend-stats "p(50),p(90),p(99)" load/k6/gateway.js
       - name: Overhead (S1)
-        run: python3 load/overhead.py http://localhost:8080/metrics --p99-max-ms 2 | tee -a "$GITHUB_STEP_SUMMARY"
+        run: python3 load/overhead.py http://localhost:9102/metrics --p99-max-ms 2 | tee -a "$GITHUB_STEP_SUMMARY"
       - if: failure()
         run: tail -n 100 /tmp/gateway.log /tmp/fake.log
 

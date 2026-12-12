@@ -15,6 +15,7 @@ type Config struct {
 	Env             string
 	ListenAddr      string
 	AdminAddr       string
+	MetricsAddr     string // Prometheus scrape endpoint, kept off the client-facing port
 	AdminToken      string
 	ConfigFile      string
 	KeysFile        string // empty disables authentication (development only)
@@ -39,6 +40,7 @@ func FromEnv() (Config, error) {
 		Env:             get("TOKENGATE_ENV", "dev"),
 		ListenAddr:      get("TOKENGATE_LISTEN_ADDR", ":8080"),
 		AdminAddr:       get("TOKENGATE_ADMIN_ADDR", ":8081"),
+		MetricsAddr:     get("TOKENGATE_METRICS_ADDR", ":9102"),
 		AdminToken:      os.Getenv("TOKENGATE_ADMIN_TOKEN"),
 		ConfigFile:      get("TOKENGATE_CONFIG_FILE", "deploy/config.yaml"),
 		KeysFile:        os.Getenv("TOKENGATE_KEYS_FILE"),

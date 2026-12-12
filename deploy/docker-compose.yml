@@ -17,7 +17,8 @@ services:
       TOKENGATE_ROUTER_MODEL_FILE: /etc/tokengate/router/model.json
       OTEL_EXPORTER_OTLP_ENDPOINT: http://tempo:4318
     volumes: ["./:/etc/tokengate:ro"]
-    ports: ["8080:8080", "8081:8081"]
+    # Metrics (9102) are not on the client port; publish them to this machine only.
+    ports: ["8080:8080", "8081:8081", "127.0.0.1:9102:9102"]
     depends_on: [fake-upstream]
 
   kafka-init:

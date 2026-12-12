@@ -103,13 +103,13 @@ echo "== chaos: Redis and Kafka down (S4, fail open)"
 "${COMPOSE[@]}" stop redis kafka
 "${COMPOSE[@]}" --profile demo run --rm --no-deps traffic -n 200 --rate 40 --seed 3 --max-errors 0
 echo "ok: every request succeeded with Redis and Kafka down"
-metrics=$(curl -fsS localhost:8080/metrics)
+metrics=$(curl -fsS localhost:9102/metrics)
 grep -q 'tokengate_dependency_failures_total{dependency="redis"' <<<"$metrics" \
   || { echo "FAIL: Redis failures were not counted"; exit 1; }
 echo "ok: Redis failures counted"
 "${COMPOSE[@]}" start redis kafka
 
 echo "== gateway metrics"
-curl -fsS localhost:8080/metrics | grep -E '^tokengate_(events_dropped_total|dependency_failures_total|prompt_cache_injections_total|shadow_samples_total)' || true
+curl -fsS localhost:9102/metrics | grep -E '^tokengate_(events_dropped_total|dependency_failures_total|prompt_cache_injections_total|shadow_samples_total)' || true
 
 echo "E2E PASSED"

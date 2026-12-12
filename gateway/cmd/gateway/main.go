@@ -122,6 +122,10 @@ func run(log *slog.Logger) error {
 		go pipe.RunOverrides(ctx, 5*time.Second)
 	}
 
+	for _, u := range file.MissingKeys(os.Getenv) {
+		log.Warn("upstream api_key_env is empty: the client's own credentials are forwarded",
+			"upstream", u.Name, "api_key_env", u.APIKeyEnv)
+	}
 	upstreams := map[string]*proxy.Upstream{}
 	for _, u := range file.Upstreams {
 		base, err := url.Parse(u.BaseURL)
@@ -155,19 +159,21 @@ func run(log *slog.Logger) error {
 		Env:             cfg.Env,
 	})
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte("ok")) })
-	mux.Handle("GET /metrics", m.Handler())
-	mux.Handle("/", handler)
-
 	srv := &http.Server{
 		Addr:              cfg.ListenAddr,
-		Handler:           mux,
+		Handler:           publicMux(handler),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       2 * time.Minute,
 	}
-	errc := make(chan error, 2)
+	errc := make(chan error, 3)
 	go func() { errc <- srv.ListenAndServe() }()
+
+	metricsSrv := &http.Server{
+		Addr:              cfg.MetricsAddr,
+		Handler:           metricsMux(m),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+	go func() { errc <- metricsSrv.ListenAndServe() }()
 
 	var adminSrv *http.Server
 	if cfg.AdminToken != "" && policies != nil {
@@ -181,7 +187,7 @@ func run(log *slog.Logger) error {
 	} else {
 		log.Warn("admin API disabled: set TOKENGATE_ADMIN_TOKEN and TOKENGATE_POLICIES_FILE")
 	}
-	log.Info("gateway started", "addr", cfg.ListenAddr, "env", cfg.Env, "upstreams", len(upstreams), "models", file.ModelNames())
+	log.Info("gateway started", "addr", cfg.ListenAddr, "metrics_addr", cfg.MetricsAddr, "env", cfg.Env, "upstreams", len(upstreams), "models", file.ModelNames())
 
 	select {
 	case err := <-errc:
@@ -195,6 +201,7 @@ func run(log *slog.Logger) error {
 		if adminSrv != nil {
 			_ = adminSrv.Shutdown(sctx)
 		}
+		_ = metricsSrv.Shutdown(sctx)
 		if err := srv.Shutdown(sctx); err != nil {
 			log.Error("shutdown", "err", err)
 		}

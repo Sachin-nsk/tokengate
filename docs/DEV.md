@@ -14,7 +14,7 @@ docker run --rm -v "${PWD}/ai:/app" -e UV_PROJECT_ENVIRONMENT=/tmp/venv -w /app 
 docker compose -f deploy/docker-compose.yml up -d --build
 ```
 
-Grafana: http://localhost:3000 (admin / tokengate-dev, dev only). Gateway: http://localhost:8080 (`/v1/messages`, `/healthz`, `/metrics`). Fake upstream: http://localhost:9090/v1/messages.
+Grafana: http://localhost:3000 (admin / tokengate-dev, dev only). Gateway: http://localhost:8080 (`/v1/messages`, `/healthz`); Prometheus metrics are on their own port, http://localhost:9102/metrics (`TOKENGATE_METRICS_ADDR`), so clients cannot read feature names or spend. Fake upstream: http://localhost:9090/v1/messages.
 
 ## Calling the gateway
 
@@ -52,7 +52,7 @@ curl -X PUT -H 'Authorization: Bearer dev-admin-token' -d '{"status":"rolled_bac
 ## End to end and load
 
 - `bash deploy/e2e/run.sh`: baseline, optimised traffic, promotion/rollback, router training, every dashboard query, and a chaos phase with Redis and Kafka stopped. CI runs it on every push.
-- `k6 run load/k6/gateway.js` then `python load/overhead.py http://localhost:8080/metrics --p99-max-ms 2` checks S1.
+- `k6 run load/k6/gateway.js` then `python load/overhead.py http://localhost:9102/metrics --p99-max-ms 2` checks S1.
 ## Local models (Ollama)
 
 ```sh

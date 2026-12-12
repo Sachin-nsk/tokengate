@@ -1,6 +1,6 @@
 """Report gateway overhead quantiles from its Prometheus histogram and enforce S1.
 
-    python load/overhead.py http://localhost:8080/metrics --p99-max-ms 2
+    python load/overhead.py http://localhost:9102/metrics --p99-max-ms 2
 
 Overhead is total request time minus time spent waiting on the upstream, observed by the
 gateway for every non-rejected request. Quantiles are interpolated within buckets, the

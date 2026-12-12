@@ -47,3 +47,10 @@
 ## Week 8 — Proof
 - [x] k6 load tests (S1: p99 overhead 0.89 ms at 400 req/s, CI)
 - [x] Case study, README
+
+## Hardening (2026-12-12 audit)
+- [x] Shadow-judge replays are never escalated (a cheap candidate's answer was replaced by the baseline's, inflating win-or-tie)
+- [x] Escalation restores the client's `output_config` instead of keeping the route's `effort: low`
+- [x] Metric labels and the cache-breaker map are bounded: unknown models and features report as `other`
+- [x] Startup warns when an upstream's `api_key_env` is empty (client credentials are then forwarded, as documented)
+- [x] `/metrics` moved off the client port to `TOKENGATE_METRICS_ADDR` (default `:9102`)

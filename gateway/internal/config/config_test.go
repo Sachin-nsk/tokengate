@@ -12,7 +12,7 @@ import (
 var envKeys = []string{
 	"TOKENGATE_LISTEN_ADDR", "TOKENGATE_SHUTDOWN_TIMEOUT", "TOKENGATE_UPSTREAM_TIMEOUT",
 	"TOKENGATE_KAFKA_BROKERS", "TOKENGATE_MAX_BODY_BYTES", "TOKENGATE_TRACE_SAMPLE_RATE",
-	"TOKENGATE_REDIS_TIMEOUT", "TOKENGATE_EVENT_BUFFER",
+	"TOKENGATE_REDIS_TIMEOUT", "TOKENGATE_EVENT_BUFFER", "TOKENGATE_METRICS_ADDR",
 }
 
 func TestFromEnv(t *testing.T) {
@@ -25,6 +25,9 @@ func TestFromEnv(t *testing.T) {
 		{
 			name: "defaults",
 			check: func(t *testing.T, c Config) {
+				if c.MetricsAddr != ":9102" {
+					t.Errorf("metrics must default to their own listener: %q", c.MetricsAddr)
+				}
 				if c.ListenAddr != ":8080" || c.ShutdownTimeout != 10*time.Second || c.RedisTimeout != 5*time.Millisecond ||
 					c.MaxBodyBytes != 32<<20 || c.TraceSampleRate != 1 || c.KafkaBrokers != nil || c.EventBuffer != 10000 {
 					t.Errorf("unexpected defaults: %+v", c)
@@ -101,6 +104,28 @@ models:
 	}
 	if got := f.ModelNames(); !slices.Equal(got, []string{"claude-haiku-5-5", "llama3.2:1b"}) {
 		t.Errorf("ModelNames = %v", got)
+	}
+}
+
+func TestMissingKeys(t *testing.T) {
+	f, err := LoadFile(writeConfig(t, `
+upstreams:
+  - {name: anthropic, base_url: "http://a", api_key_env: SECRET_SET}
+  - {name: typo, base_url: "http://b", api_key_env: SECRET_TYPO}
+  - {name: blank, base_url: "http://c", api_key_env: SECRET_BLANK}
+  - {name: ollama, base_url: "http://d"}
+`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env := map[string]string{"SECRET_SET": "sk-x", "SECRET_BLANK": ""}
+	var got []string
+	for _, u := range f.MissingKeys(func(k string) string { return env[k] }) {
+		got = append(got, u.Name)
+	}
+	// An upstream without api_key_env forwards client credentials by design: not reported.
+	if !slices.Equal(got, []string{"typo", "blank"}) {
+		t.Fatalf("MissingKeys = %v", got)
 	}
 }
 
